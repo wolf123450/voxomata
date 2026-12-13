@@ -1,7 +1,7 @@
 // A stand-in engine that runs inside the page, for `npm run dev` in a plain browser.
 // It speaks the same protocol as the real engine (docs/CONTRACT.md) with invented sample data.
-// URL options: ?scene=call | proposal | agents | loading | crash   (default: idle, with history)
-import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, Message, Proposal, SettingGroup } from '@/types'
+// URL options: ?scene=call | agents | loading | crash   (default: idle, with history)
+import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, Message, SettingGroup } from '@/types'
 import type { Transport, TransportHandlers } from './types'
 
 const now = () => Date.now()
@@ -51,15 +51,16 @@ function buildSettings(): SettingGroup[] {
     {
       id: 'projects', label: 'Projects', fields: [
         { key: 'project_roots', label: 'Project folders', type: 'list', folders: true, help: 'Each folder directly inside these is a project.', value: ['D:\\Projects'], default: ['D:\\Projects'], applies: 'now' },
-        { key: 'private_files', label: 'Private files', type: 'list', help: 'File name patterns Claude can never read.', value: ['.env', '.env.*', '*.key', '*.pem'], default: ['.env', '.env.*', '*.key', '*.pem'], applies: 'now' },
+        { key: 'private_files', label: 'Private files', type: 'list', help: 'File name patterns Claude cannot read in a call.', value: ['.env', '.env.*', '*.key', '*.pem'], default: ['.env', '.env.*', '*.key', '*.pem'], applies: 'now' },
         { key: 'recent_days', label: 'Recent means touched within', type: 'number', help: '', value: 14, default: 14, applies: 'now', min: 1, max: 90, step: 1, unit: 'days' },
       ],
     },
     {
       id: 'agents', label: 'Starting agents', fields: [
-        { key: 'allow_agents', label: 'Let Claude propose new agents', type: 'bool', help: 'Nothing starts until you approve it.', value: true, default: true, applies: 'next_call' },
-        { key: 'approve_by_voice', label: 'Approve by voice', type: 'bool', help: 'A clear spoken yes starts the proposed agent. When off, only the Approve button does.', value: true, default: true, applies: 'now' },
-        { key: 'project_rules', label: 'Projects where agents may make changes', type: 'project_rules', help: 'Agents are read-only everywhere else.', value: [{ folder: 'D:\\Projects\\orchard-api', allowed_tools: ['Edit', 'Write', 'Bash(npm test)'] }], default: [], applies: 'now' },
+        { key: 'allow_agents', label: 'Let Claude start sessions', type: 'bool', help: "They start as soon as you ask, with your own Claude settings and the project's.", value: true, default: true, applies: 'next_call' },
+        { key: 'allow_messages', label: 'Let Claude talk to sessions', type: 'bool', help: 'Your words are sent as soon as you ask. Updates shows exactly what was sent.', value: true, default: true, applies: 'next_call' },
+        { key: 'start_in', label: 'Where new sessions go', type: 'choice', help: '', value: 'terminal', default: 'terminal', applies: 'now', options: [{ value: 'terminal', label: 'Terminal (claude agents)' }, { value: 'desktop', label: 'Claude desktop app' }] },
+        { key: 'session_model', label: 'Model for new sessions', type: 'choice', help: '', value: null, default: null, applies: 'now', options: [{ value: null, label: 'As in your Claude settings' }, ...model] },
       ],
     },
   ]
@@ -77,7 +78,7 @@ function sampleAgents(): Agent[] {
 
 function sampleEvents(): AppEvent[] {
   return [
-    { id: 'e1', kind: 'sent', title: 'Claude Voice sent your message to Migrate to new router in garden-planner', text: 'Please keep the old route names working.', time: iso(24 * MIN) },
+    { id: 'e1', kind: 'sent', title: 'Sent your words to Migrate to new router in garden-planner', text: 'Please keep the old route names working.', time: iso(24 * MIN) },
     { id: 'e2', kind: 'reply', title: 'Migrate to new router in garden-planner replied', text: 'Done. The old names now redirect to the new routes.\n\nI added a test for each of the fourteen names. Two of them were already unused, so I marked those for removal and left them working for now.\n\nNothing is deployed yet.', time: iso(15 * MIN) },
     { id: 'e3', kind: 'finished', title: 'Write release notes in notes-sync finished', text: 'The notes for 2.4 are ready for review.', time: iso(6 * MIN) },
     { id: 'e4', kind: 'blocked', title: 'Fix flaky login test in orchard-api needs you', text: 'Question: Should the test use a fixed clock?\n  Option: Yes\n  Option: No', time: iso(2 * MIN) },
@@ -93,7 +94,7 @@ function pastCalls(): { summaries: CallSummary[]; details: Record<string, CallDe
     msg('c1', 1, 'user', 'What did I leave unfinished in the garden planner?', 1500),
     msg('c1', 2, 'assistant', 'The router migration is half done. Two screens still use the old navigation, and the tests for the watering schedule are failing.', 1499),
     msg('c1', 3, 'user', 'Okay, remind me about that tomorrow.', 1497),
-    msg('c1', 4, 'assistant', "I can't set reminders, but I can propose an agent to finish the migration whenever you like.", 1496, { interrupted: true }),
+    msg('c1', 4, 'assistant', "I can't set reminders, but I can start a session to finish the migration whenever you like.", 1496, { interrupted: true }),
   ]
   const c2: Message[] = [
     msg('c2', 1, 'user', 'Summarise the last commit in orchard-api.', 4000),
@@ -117,7 +118,7 @@ export class MockTransport implements Transport {
   private groups = buildSettings()
   private calls = pastCalls()
   private agents = sampleAgents()
-  private proposal: Proposal | null = null
+  private events = sampleEvents()
   private state: 'loading' | 'off' | 'listening' | 'hearing' | 'thinking' | 'speaking' = 'off'
   private live: Message[] = []
   private callId = ''
@@ -186,10 +187,8 @@ export class MockTransport implements Transport {
       this.emitSettings()
       this.emitCalls()
       this.emitAgents()
-      this.emit({ type: 'events', items: sampleEvents() })
-      if (this.scene === 'call' || this.scene === 'proposal') this.seedCall()
-      if (this.scene === 'proposal') this.propose('Check why the login test fails on CI only and fix it if the cause is small.', 'orchard-api', 'D:\\Projects\\orchard-api', true)
-      if (this.proposal) this.emit({ type: 'proposal', proposal: this.proposal })
+      this.emit({ type: 'events', items: this.events })
+      if (this.scene === 'call') this.seedCall()
     })
   }
 
@@ -240,7 +239,7 @@ export class MockTransport implements Transport {
     const [sentEvent, replyEvent] = sampleEvents()
     for (const e of [sentEvent, replyEvent]) this.emit({ type: 'message', message: { ...e, call_id: this.callId, role: 'notice', final: true, interrupted: false } })
     this.emit({ type: 'activity', id: 'act-2', label: 'Looking at orchard-api', state: 'running' })
-    const reply = this.put('assistant', 'Yes. I looked at the project and the test uses the system clock, so it only fails when CI runs near midnight UTC. I can propose an agent', { final: false })
+    const reply = this.put('assistant', 'Yes. I looked at the project and the test uses the system clock, so it only fails when CI runs near midnight UTC. I can start a session', { final: false })
     this.setState('speaking')
     this.startLevels()
     void reply
@@ -254,9 +253,9 @@ export class MockTransport implements Transport {
     })
     this.later(1700, () => {
       this.emit({ type: 'activity', id: `act-${this.live.length - 1}`, label: 'Checking running agents', state: 'done' })
-      const wantsAgent = /agent|fix|start|propose/i.test(userText)
+      const wantsAgent = /agent|fix|start/i.test(userText)
       const full = wantsAgent
-        ? 'I can do that. I have put a proposal on screen: it reads the code, finds the cause, and reports back. Nothing starts until you press Approve.'
+        ? 'I started a session in orchard-api. You will hear when it asks something or finishes.'
         : 'Three agents are running. One of them, the login test fix in orchard-api, is waiting on you. The other two are busy and should finish soon.'
       const words = full.split(' ')
       const m = this.put('assistant', '', { final: false })
@@ -270,7 +269,7 @@ export class MockTransport implements Transport {
         this.emit({ type: 'message', message: { ...m } })
         if (!m.final) this.later(160, tick)
         else this.later(500, () => {
-          if (wantsAgent) this.propose('Find out why the login test only fails on CI and report the cause.', 'orchard-api', 'D:\\Projects\\orchard-api', false)
+          if (wantsAgent) this.startSession(userText)
           if (this.state === 'speaking') this.setState('listening')
         })
       }
@@ -278,13 +277,14 @@ export class MockTransport implements Transport {
     })
   }
 
-  private propose(task: string, project: string, folder: string, canEdit: boolean) {
-    this.proposal = {
-      id: `p-${Date.now()}`, project, folder, task, can_edit: canEdit,
-      allowed_tools: canEdit ? ['Read', 'Grep', 'Edit', 'Write', 'Bash(npm test)'] : ['Read', 'Grep', 'Glob'],
-      state: 'pending', error: null, agent_id: null, created_at: new Date().toISOString(),
-    }
-    this.emit({ type: 'proposal', proposal: this.proposal })
+  private startSession(task: string) {
+    const started = new Date().toISOString()
+    this.agents = [{ id: 'a6', name: `Voice: ${task.slice(0, 40)}`, project: 'orchard-api', folder: 'D:\\Projects\\orchard-api', kind: 'background', status: 'busy', started_at: started }, ...this.agents]
+    this.emitAgents()
+    const event: AppEvent = { id: `e-${Date.now()}`, kind: 'sent', title: 'Started a session in orchard-api', text: task, time: started }
+    this.events.push(event)
+    this.emit({ type: 'event', event })
+    this.emit({ type: 'message', message: { ...event, call_id: this.callId, role: 'notice', final: true, interrupted: false } })
   }
 
   private validate(key: string, v: unknown): string | null {
@@ -296,9 +296,6 @@ export class MockTransport implements Transport {
     }
     if (f.type === 'list' && key === 'project_roots' && Array.isArray(v) && v.some((s) => /^[a-z]:$/i.test(String(s).trim()))) {
       return `${f.label}: a whole drive is too broad. Pick a folder.`
-    }
-    if (f.type === 'project_rules' && Array.isArray(v) && v.some((r) => !r.folder || !String(r.folder).trim())) {
-      return `${f.label}: each rule needs a folder and a list of allowed tools`
     }
     return null
   }
@@ -336,30 +333,10 @@ export class MockTransport implements Transport {
         if (this.state === 'speaking') this.setState('listening')
         break
       }
-      case 'approve':
-      case 'reject': {
-        const p = this.proposal
-        if (!p || p.id !== m.id) break
-        if (m.type === 'reject') {
-          this.proposal = { ...p, state: 'rejected' }
-          this.emit({ type: 'proposal', proposal: this.proposal })
-          break
-        }
-        this.proposal = { ...p, state: 'starting' }
-        this.emit({ type: 'proposal', proposal: this.proposal })
-        this.later(1400, () => {
-          const fail = /fail/i.test(p.task) && /launch/i.test(p.task)
-          this.proposal = fail
-            ? { ...p, state: 'failed', error: 'Could not open a terminal window for the agent.' }
-            : { ...p, state: 'started', agent_id: 'a6' }
-          this.emit({ type: 'proposal', proposal: this.proposal })
-          if (!fail) {
-            this.agents = [{ id: 'a6', name: p.task.slice(0, 40), project: p.project, folder: p.folder, kind: 'background', status: 'busy', started_at: new Date().toISOString() }, ...this.agents]
-            this.emitAgents()
-          }
-        })
+      case 'clear_updates':
+        this.events = this.events.filter((e) => !(m.ids as string[]).includes(e.id))
+        this.emit({ type: 'events', items: this.events })
         break
-      }
       case 'set': {
         const values = (m.values ?? {}) as Record<string, unknown>
         for (const [k, v] of Object.entries(values)) {

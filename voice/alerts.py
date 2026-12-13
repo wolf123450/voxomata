@@ -17,8 +17,9 @@ class Watcher:
         """True if a change was seen once. Look again soon."""
         return any(s["maybe"] for s in self._seen.values())
 
-    def step(self, agents: list[dict], now: float, min_work: float) -> list[tuple[str, dict]]:
-        """Returns (kind, agent) for each change: blocked, finished or failed. `_since` is when finished work began."""
+    def step(self, agents: list[dict], now: float, min_work: float, always: set[str] = frozenset()) -> list[tuple[str, dict]]:
+        """Returns (kind, agent) for each change: blocked, finished or failed. `_since` is when its last work began.
+        Work shorter than min_work is left out, except for the sessions in `always`."""
         out = []
         seen = {}
         for agent in agents:
@@ -37,8 +38,8 @@ class Watcher:
             else:
                 worked = old["ended"] - old["since"]
                 if status == "blocked":
-                    out.append(("blocked", agent))
-                elif old["status"] == "busy" and worked >= min_work:
+                    out.append(("blocked", {**agent, "_since": old["since"]}))
+                elif old["status"] == "busy" and (worked >= min_work or agent["id"] in always):
                     out.append(("failed" if status == "failed" else "finished", {**agent, "_since": old["since"]}))
                 old.update(status=status, maybe=None)
         self._seen = seen

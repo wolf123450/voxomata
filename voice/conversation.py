@@ -24,7 +24,7 @@ log = logging.getLogger("voice.conversation")
 
 # A short "yeah" this close to the end of a reply is an answer, not a "go on".
 ANSWER_WINDOW_SECONDS = 1.5
-# With this little left, the reply counts as heard: only the closing "Go ahead?" can be missing.
+# With this little left, the reply counts as heard.
 HEARD_SECONDS = 0.8
 ECHO_TAIL_SECONDS = 0.4
 QUIET_SECONDS = 4  # of silence before the app speaks up by itself, so it does not answer for the user
@@ -48,12 +48,6 @@ class Hooks:
 
     def activity(self, tool_id: str, name: str, state: str) -> None:
         """Claude is using a tool. state: running, done or failed."""
-
-    def before_send(self, text: str, heard_all: bool) -> str | None:
-        """May return a note for Claude. heard_all: the last reply was spoken to the end, or nearly."""
-
-    def after_reply(self) -> str | None:
-        """May return something for the app to say after Claude's reply."""
 
 
 class Conversation:
@@ -123,10 +117,6 @@ class Conversation:
         if self._replying or self._unspoken or self._turns.unfinished_tasks:
             return "thinking"
         return "listening"
-
-    def say(self, text: str) -> None:
-        """Start the reply with something from the app, while it does what the user just approved."""
-        self.on_text(self._reply_id, text + "\n")
 
     def speak_up(self, text: str, note: str, carry_on: bool = False) -> bool:
         """Say something nobody asked for. Returns False if someone is talking or thinking; try again later.
@@ -198,8 +188,6 @@ class Conversation:
         elif not heard_all:
             part = f'they heard only: "{heard}"' if heard else "they heard none of it"
             notes.append(f"The user spoke before your last reply finished; {part}.")
-        if note := self._hooks.before_send(text, heard_all):
-            notes.append(note)
         self._brain.ask(f"[{' '.join(notes)}] {text}" if notes else text, turn)
 
     def _handle_prompt(self, prompt: Prompt, started: float) -> None:
@@ -273,10 +261,6 @@ class Conversation:
             if turn != self._reply_id or not turn:
                 return
             self._queue_sentences(self._splitter.flush())
-            if extra := self._hooks.after_reply():
-                self._reply_text += f" {extra}"
-                splitter = SentenceSplitter()
-                self._queue_sentences(splitter.feed(extra) + splitter.flush())
             self._replying = False
             self._show_reply(final=True)
             log.info("claude: %s", " ".join(self._reply_text.split()))

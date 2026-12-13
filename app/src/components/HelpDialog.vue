@@ -12,7 +12,7 @@
             <dd><kbd v-for="k in s.keys.split('+')" :key="k">{{ k }}</kbd></dd>
           </template>
         </dl>
-        <p class="hint">Enter in the message box sends. It never approves an agent: use the Approve button.</p>
+        <p class="hint">Enter in the message box sends.</p>
       </div>
     </div>
   </transition>

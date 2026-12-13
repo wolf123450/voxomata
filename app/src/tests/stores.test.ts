@@ -1,13 +1,13 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { EngineMessage, Message, Proposal, SettingGroup } from '@/types'
+import type { AppEvent, EngineMessage, Message, SettingGroup } from '@/types'
 import { setSender } from '@/utils/link'
 import { useEngineStore } from '@/stores/engine'
 import { useConversationStore } from '@/stores/conversation'
-import { useProposalsStore } from '@/stores/proposals'
 import { useSettingsStore, SET_DEBOUNCE_MS } from '@/stores/settings'
 import { useCallsStore } from '@/stores/calls'
 import { useAgentsStore } from '@/stores/agents'
+import { useUpdatesStore } from '@/stores/updates'
 import { messagesToMarkdown, messagesToText } from '@/utils/format'
 
 let sent: EngineMessage[]
@@ -58,58 +58,6 @@ describe('streaming messages', () => {
   it('ignores unknown message types', () => {
     const engine = useEngineStore()
     expect(() => engine.handle({ type: 'from_the_future', x: 1 })).not.toThrow()
-  })
-})
-
-const proposal = (state: Proposal['state'], id = 'p1', created = '2026-01-01T10:00:00+00:00'): Proposal => ({
-  id, project: 'orchard-api', folder: 'D:\\Projects\\orchard-api', task: 'Do it', can_edit: false, allowed_tools: ['Read'],
-  state, error: null, agent_id: null, created_at: created,
-})
-
-describe('proposal states', () => {
-  it('shows a pending proposal and sends approve once', () => {
-    const engine = useEngineStore()
-    const p = useProposalsStore()
-    engine.handle({ type: 'proposal', proposal: proposal('pending') })
-    expect(p.current?.id).toBe('p1')
-    p.approve('p1')
-    p.approve('p1') // a second click does nothing
-    expect(sent).toEqual([{ type: 'approve', id: 'p1' }])
-    expect(p.answering.p1).toBe('approve')
-  })
-
-  it('clears the "answering" flag when the engine moves on, through started and failed', () => {
-    const engine = useEngineStore()
-    const p = useProposalsStore()
-    engine.handle({ type: 'proposal', proposal: proposal('pending') })
-    p.approve('p1')
-    engine.handle({ type: 'proposal', proposal: proposal('starting') })
-    expect(p.answering.p1).toBeUndefined()
-    expect(p.current?.state).toBe('starting')
-    engine.handle({ type: 'proposal', proposal: { ...proposal('failed'), error: 'No terminal' } })
-    expect(p.current?.state).toBe('failed')
-    p.dismiss('p1')
-    expect(p.current).toBeNull()
-  })
-
-  it('hides rejected and replaced proposals and prefers the newer pending one', () => {
-    const engine = useEngineStore()
-    const p = useProposalsStore()
-    engine.handle({ type: 'proposal', proposal: proposal('pending', 'old', '2026-01-01T10:00:00+00:00') })
-    engine.handle({ type: 'proposal', proposal: proposal('replaced', 'old', '2026-01-01T10:00:00+00:00') })
-    engine.handle({ type: 'proposal', proposal: proposal('pending', 'new', '2026-01-01T10:05:00+00:00') })
-    expect(p.current?.id).toBe('new')
-    p.reject('new')
-    expect(sent[sent.length - 1]).toEqual({ type: 'reject', id: 'new' })
-    engine.handle({ type: 'proposal', proposal: proposal('rejected', 'new') })
-    expect(p.current).toBeNull()
-  })
-
-  it('cannot approve something that is not pending', () => {
-    const p = useProposalsStore()
-    p.upsert(proposal('started'))
-    p.approve('p1')
-    expect(sent).toEqual([])
   })
 })
 
@@ -256,7 +204,7 @@ describe('engine state and agents', () => {
     expect(engine.level).toBe(0)
   })
 
-  it('groups agents blocked first', () => {
+  it('groups agents blocked first, with finished ones under stopped, and searches them', () => {
     const a = useAgentsStore()
     const base = { folder: 'f', kind: 'background' as const }
     a.set([
@@ -264,10 +212,15 @@ describe('engine state and agents', () => {
       { ...base, id: '2', name: 'b', project: 'p', status: 'blocked', started_at: '2026-01-01T10:00:00+00:00' },
       { ...base, id: '3', name: 'u', project: 'p', status: 'busy', started_at: '2026-01-01T09:00:00+00:00' },
       { ...base, id: '4', name: 'u2', project: 'p', status: 'busy', started_at: '2026-01-01T11:00:00+00:00' },
+      { ...base, id: '5', name: 'd', project: 'orchard', status: 'done', started_at: '2026-01-01T11:00:00+00:00' },
+      { ...base, id: '6', name: 'f', project: 'orchard', status: 'failed', started_at: '2026-01-01T10:00:00+00:00' },
     ], null, null)
-    expect(a.groups.map((g) => g.status)).toEqual(['blocked', 'busy', 'idle'])
+    expect(a.groups.map((g) => g.group)).toEqual(['blocked', 'busy', 'stopped', 'idle'])
+    expect(a.groups[2].agents.map((x) => x.id)).toEqual(['5', '6'])
     expect(a.groups[1].agents.map((x) => x.id)).toEqual(['4', '3'])
     expect(a.blockedCount).toBe(1)
+    a.query = 'ORCH f'
+    expect(a.groups.map((g) => g.agents.map((x) => x.id))).toEqual([['6']])
   })
 
   it('marks the engine crashed on exit and fatal on a fatal error', async () => {
@@ -318,7 +271,41 @@ describe('updates', () => {
     engine.handle({ type: 'events', items: [event('1'), event('2')] })
     engine.handle({ type: 'event', event: event('3', 'reply') })
     engine.handle({ type: 'event', event: event('3', 'reply') })
-    expect(useAgentsStore().events.map((e) => e.id)).toEqual(['3', '2', '1'])
+    expect(useUpdatesStore().items.map((e) => e.id)).toEqual(['3', '2', '1'])
+  })
+
+  it('searches, filters and sorts', () => {
+    const u = useUpdatesStore()
+    u.set([event('1'), event('2', 'reply'), event('3', 'reply')] as AppEvent[])
+    expect(u.filtered).toBe(false)
+    u.kind = 'reply'
+    u.oldestFirst = true
+    expect(u.shown.map((e) => e.id)).toEqual(['2', '3'])
+    u.query = 't3 X'
+    expect(u.shown.map((e) => e.id)).toEqual(['3'])
+    u.showAll()
+    expect(u.shown).toHaveLength(3)
+  })
+
+  it('clears the given ones and tells the engine which', () => {
+    const u = useUpdatesStore()
+    u.set([event('1'), event('2'), event('3')] as AppEvent[])
+    u.clear(['2'])
+    expect(u.items.map((e) => e.id)).toEqual(['3', '1'])
+    expect(sent).toEqual([{ type: 'clear_updates', ids: ['2'] }])
+  })
+
+  it('counts what came in since the list was last on screen, also after clearing', () => {
+    const u = useUpdatesStore()
+    u.set([event('1'), event('2')] as AppEvent[])
+    expect(u.unseen).toBe(2)
+    u.markSeen()
+    u.add(event('3') as AppEvent)
+    expect(u.unseen).toBe(1)
+    u.clear(['2'])
+    expect(u.unseen).toBe(1)
+    u.clear(['1', '3'])
+    expect(u.unseen).toBe(0)
   })
 
   it('copies a sent message with its title', () => {

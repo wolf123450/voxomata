@@ -100,10 +100,10 @@ def test_tool_use_is_reported(run):
     assert run.tools == [(1, "t1", "mcp__bridge__get_status"), (1, "t1", False)]
 
 
-def test_the_real_command_allows_only_our_tools_and_no_permission_bypass():
+def test_the_real_command_allows_web_search_and_our_tools_and_no_permission_bypass():
     command = claude_command(Config())
-    assert command[command.index("--tools") + 1] == ""
-    assert command[command.index("--allowedTools") + 1] == "mcp__bridge,mcp__app"
+    assert command[command.index("--tools") + 1] == "WebSearch"
+    assert command[command.index("--allowedTools") + 1] == "WebSearch,mcp__bridge,mcp__app"
     assert command[command.index("--permission-mode") + 1] == "dontAsk"
     assert "--strict-mcp-config" in command
     assert not any("skip-permissions" in part for part in command)

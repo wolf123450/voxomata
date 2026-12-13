@@ -27,8 +27,6 @@
         </button>
       </div>
 
-      <ProposalCard />
-
       <div v-if="calls.isViewingOld" class="oldbanner" role="status">
         <AppIcon :path="mdiHistory" :size="16" />
         <span class="old-text">
@@ -82,7 +80,6 @@ import { useConversationStore, type Entry } from '@/stores/conversation'
 import { useTranscript } from '@/utils/transcript'
 import { formatDateTime } from '@/utils/format'
 import StateOrb from './StateOrb.vue'
-import ProposalCard from './ProposalCard.vue'
 import TranscriptView from './TranscriptView.vue'
 import Composer from './Composer.vue'
 import EngineProblem from './EngineProblem.vue'

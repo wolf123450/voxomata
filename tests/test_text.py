@@ -25,6 +25,13 @@ def test_markdown_is_not_read_aloud():
     assert speakable("**Run** `my_tests` in [the repo](http://x)") == "Run my tests in the repo"
 
 
+def test_a_list_of_sources_is_not_spoken():
+    s = SentenceSplitter()
+    text = "Python 3.15 is out.\n\nSources:\n- [Downloads](https://a.b/c?d=1)\n- [Python 3.15.0 notes](https://a.b/)"
+    assert s.feed(text) + s.flush() == ["Python 3.15 is out."]
+    assert speakable("It is on https://a.b/c now.") == "It is on now."
+
+
 @pytest.mark.parametrize("text,expected", [("Mm-hmm.", True), ("Yeah.", True), ("Okay, but not that one", False),
                                            ("Stop.", False), ("No.", False), ("", False)])
 def test_backchannel(text, expected):

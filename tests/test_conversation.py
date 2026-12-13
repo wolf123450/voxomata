@@ -36,8 +36,6 @@ class Rig(Hooks):
         self.transcripts = []
         self.log = {}
         self.activities = []
-        self.note = self.extra = None
-        self.heard_all = []
         config = Config(pause_seconds=0.3, headphones=headphones)
         self.player = Player(RATE, config)
         self.c = Conversation(
@@ -58,13 +56,6 @@ class Rig(Hooks):
 
     def activity(self, tool_id, name, state):
         self.activities.append((tool_id, name, state))
-
-    def before_send(self, text, heard_all):
-        self.heard_all.append(heard_all)
-        return self.note
-
-    def after_reply(self):
-        return self.extra
 
     def feed(self, prob, count):
         self.prob = prob
@@ -234,23 +225,6 @@ def test_stop_speaking_is_silent_and_keeps_listening(rig):
     reply(rig, "First part. Second part.", 2)
     rig.c.stop_speaking()
     assert rig.c.status == "listening" and rig.brain.cancelled == 1
-
-
-def test_the_app_can_add_a_sentence_and_a_note(rig):
-    rig.extra = "That's in demo, read-only. Go ahead?"
-    rig.note = "The user approved."
-    rig.say("hello")
-    assert rig.brain.asked[-1][0] == "[The user approved.] hello"
-    reply(rig, "It will look for slow tests.", 3)
-    assert rig.messages[-1][1].endswith("Go ahead?")
-
-
-def test_heard_all_is_false_when_the_question_was_not_reached(rig):
-    rig.say("hello")
-    reply(rig, "First part. Second part. Go ahead?", 3)
-    rig.play(0.5)
-    rig.say("yes")
-    assert rig.heard_all == [True, False]
 
 
 def test_the_app_fills_the_silence_when_claude_goes_straight_to_a_tool(rig):

@@ -20,7 +20,7 @@ from voice.turns import FRAME, FRAME_SECONDS, SAMPLE_RATE, TurnDetector
 logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(relativeCreated)7d %(message)s")
 logging.getLogger("faster_whisper").setLevel(logging.WARNING)
 
-config = Config(allow_agents=False)  # never leaves a proposal behind
+config = Config(allow_agents=False)  # never starts a session
 synthesize = Synthesizer(config)
 player = Player(synthesize.sample_rate, config)
 

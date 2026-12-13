@@ -294,6 +294,53 @@ def size(session_id: str | None) -> int | None:
         return None
 
 
+class TurnReader:
+    """Follows a session's transcript and returns what it says at the end of each turn."""
+
+    def __init__(self, session_id: str, offset: int) -> None:
+        self._session, self.offset = session_id, offset
+
+    def read(self) -> list[str]:
+        path = find_transcript(self._session)
+        out: list[str] = []
+        if path is None:
+            return out
+        with open(path, "rb") as f:
+            f.seek(self.offset)
+            for raw in f:
+                if not raw.endswith(b"\n"):
+                    break  # still being written
+                self.offset += len(raw)
+                if text := _final_text(raw):
+                    out.append(text)
+        return out
+
+
+def _final_text(raw: bytes) -> str | None:
+    """The text of a transcript line that ends a turn of the session itself, not of a helper."""
+    if b'"end_turn"' not in raw:
+        return None
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(obj, dict) or obj.get("isSidechain") or obj.get("type") != "assistant":
+        return None
+    message = obj.get("message")
+    if not isinstance(message, dict) or message.get("stop_reason") != "end_turn":
+        return None
+    return _text(_blocks(message)) or None
+
+
+def last_message(path: Path | None, limit: int) -> str | None:
+    """The newest text a session wrote, with its line breaks. The end is kept, because a question is there."""
+    for obj in tail_lines(path, 3_000_000) if path else ():
+        if obj.get("type") == "assistant" and not obj.get("isSidechain"):
+            if text := _text(_blocks(obj.get("message"))):
+                return text if len(text) <= limit else "…" + text[-limit:]
+    return None
+
+
 class ReplyReader:
     """Follows a transcript from where it ended when a message was sent, until the session has answered it."""
 
@@ -322,7 +369,9 @@ class ReplyReader:
         return None
 
     def _line(self, raw: bytes) -> str | None:
-        if not (b'"assistant"' in raw if self._received else b"cross-session-message" in raw):
+        if self._received:
+            return _final_text(raw)
+        if b"cross-session-message" not in raw:
             return None
         try:
             obj = json.loads(raw)
@@ -330,24 +379,32 @@ class ReplyReader:
             return None
         if not isinstance(obj, dict) or obj.get("isSidechain"):
             return None
-        message = obj.get("message")
-        if not self._received:
-            attached = obj.get("attachment")  # how it arrives while the session is working
-            text = (_text(_blocks(message)) if obj.get("type") == "user"
-                    else str(attached.get("prompt") or "") if isinstance(attached, dict) else "")
-            self._received = self._message in self._flat(text)
-        elif obj.get("type") == "assistant" and isinstance(message, dict) and message.get("stop_reason") == "end_turn":
-            return _text(_blocks(message)) or None
+        attached = obj.get("attachment")  # how it arrives while the session is working
+        text = (_text(_blocks(obj.get("message"))) if obj.get("type") == "user"
+                else str(attached.get("prompt") or "") if isinstance(attached, dict) else "")
+        self._received = self._message in self._flat(text)
         return None
+
+
+def _job(agent_id: str | None) -> dict:
+    """Claude Code's own file about a background session. Not documented, so nothing may depend on it alone."""
+    if not isinstance(agent_id, str) or not re.fullmatch(r"[0-9a-f]{8}", agent_id):
+        return {}
+    try:
+        data = json.loads((claude_home() / "jobs" / agent_id / "state.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 def job_needs(agent_id: str | None) -> str | None:
-    """What a background agent says it needs, from Claude Code's own job file. Not documented, so only a fallback."""
-    if not isinstance(agent_id, str) or not re.fullmatch(r"[0-9a-f]{8}", agent_id):
-        return None
-    try:
-        data = json.loads((claude_home() / "jobs" / agent_id / "state.json").read_text(encoding="utf-8"))
-        needs = data.get("needs")
-        return _clip(needs, 400) if data.get("state") == "blocked" and isinstance(needs, str) and needs.strip() else None
-    except (OSError, ValueError, AttributeError):
-        return None
+    """What a background agent says it needs. Only a fallback."""
+    data = _job(agent_id)
+    needs = data.get("needs")
+    return _clip(needs, 400) if data.get("state") == "blocked" and isinstance(needs, str) and needs.strip() else None
+
+
+def job_busy(agent_id: str | None) -> bool:
+    """True if the session has commands or helpers running in the background. Stopping it would stop them too."""
+    running = _job(agent_id).get("inFlight")
+    return isinstance(running, dict) and any(running.get(k) for k in ("tasks", "queued", "drainableMonitors"))

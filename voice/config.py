@@ -1,6 +1,6 @@
 """All settings, defined once. The app builds its settings page from `describe()`.
 
-Values live in voice_config.json. Missing keys use the defaults below.
+Values live in voice_config.json. Missing keys use the defaults below, and keys that no longer exist are ignored.
 """
 import json
 import os
@@ -32,7 +32,7 @@ OLD_MODELS = {"haiku": "claude-haiku-4-5", "sonnet": "claude-sonnet-5-5", "opus"
 
 
 def setting(default: Any, group: str, label: str, kind: str, help: str = "", applies: str = "now", **extra) -> Any:
-    """kind: bool, number, text, choice, list (of text) or project_rules.
+    """kind: bool, number, text, choice or list (of text).
 
     applies: "now", or "next_call" if a running call keeps the old value.
     """
@@ -95,39 +95,41 @@ class Config:
         "Each folder directly inside these is a project. Folders with a Claude session count as well.", folders=True)
     hidden_folders: list[str] = setting(
         [], "projects", "Hidden folders", "list",
-        "Never listed, read or spoken. Includes everything inside them.", folders=True)
+        "Never listed, read or spoken in a call. Includes everything inside them.", folders=True)
     private_files: list[str] = setting(
         [".env", ".env.*", "*.key", "*.pem", "*.pfx", "id_rsa*", "id_ed25519*", "*credentials*", "*secret*", ".npmrc",
          ".netrc"],
-        "projects", "Private files", "list", "File name patterns Claude can never read.")
+        "projects", "Private files", "list",
+        "File name patterns Claude cannot read in a call. Sessions follow your own Claude settings instead.")
     recent_days: int = setting(
         14, "projects", "Recent means touched within", "number", min=1, max=90, step=1, unit="days")
     archived_days: int = setting(
         365, "projects", "Archived means untouched for", "number", min=30, max=1825, step=5, unit="days")
 
     allow_agents: bool = setting(
-        True, "agents", "Let Claude propose new agents", "bool",
-        "Nothing starts until you approve it.", "next_call")
+        True, "agents", "Let Claude start sessions", "bool",
+        "They start as soon as you ask, with your own Claude settings and the project's.", "next_call")
     allow_messages: bool = setting(
-        True, "agents", "Let Claude propose messages to open sessions", "bool",
-        "The app reads each message aloud. Nothing is sent until you approve it.", "next_call")
-    approve_by_voice: bool = setting(
-        True, "agents", "Approve by voice", "bool",
-        "A clear spoken yes starts the proposed agent or sends the message. When off, only the button does.")
+        True, "agents", "Let Claude talk to sessions", "bool",
+        "Your words are sent as soon as you ask. Updates shows exactly what was sent.", "next_call")
+    start_in: str = setting(
+        "terminal", "agents", "Where new sessions go", "choice",
+        "Desktop sessions also start in the background, so you can talk to them, and open in the desktop app when they "
+        "finish. You can ask for either one in a call.", options=[
+            {"value": "terminal", "label": "Terminal (claude agents)"}, {"value": "desktop", "label": "Claude desktop app"}])
+    session_model: str | None = setting(
+        None, "agents", "Model for new sessions", "choice",
+        options=[{"value": None, "label": "As in your Claude settings"}, *MODELS])
     alerts: str = setting(
         "calls", "agents", "When a session finishes, gets stuck or replies", "choice",
-        "Always listed in the agents panel. In a call, the app waits until nobody is talking.", options=[
+        "Always listed under Updates. In a call, the app waits until nobody is talking.", options=[
             {"value": "show", "label": "Only show it"}, {"value": "calls", "label": "Say it during calls"},
             {"value": "always", "label": "Always say it, even without a call"}])
     alert_after_seconds: int = setting(
         60, "agents", "Report finished work that took at least", "number",
-        "Keeps quick back-and-forth in other sessions from being announced.", min=0, max=1800, step=10, unit="s")
+        "Keeps quick back-and-forth from being announced. Sessions started here are always reported.", min=0, max=1800, step=10, unit="s")
     refresh_seconds: int = setting(
         10, "agents", "Refresh the agents list every", "number", min=3, max=120, step=1, unit="s")
-    agent_model: str = setting("claude-sonnet-5-5", "agents", "Model for new agents", "choice", options=MODELS)
-    project_rules: list[dict] = setting(
-        [], "agents", "Projects where agents may make changes", "project_rules",
-        "Agents are read-only everywhere else.")
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Config":
@@ -135,10 +137,10 @@ class Config:
             return cls()
         config = cls()
         values = json.loads(path.read_text(encoding="utf-8"))
-        for key in ("model", "agent_model"):
-            if key in values:
-                values[key] = OLD_MODELS.get(values[key], values[key])
-        config.update(values)
+        if "model" in values:
+            values["model"] = OLD_MODELS.get(values["model"], values["model"])
+        known = {f.name for f in fields(cls)}
+        config.update({name: value for name, value in values.items() if name in known})
         return config
 
     def save(self, path: Path = CONFIG_FILE) -> None:
@@ -188,11 +190,4 @@ def _check(f, value: Any) -> Any:
         return value or f.default
     if kind == "list" and isinstance(value, list) and all(isinstance(v, str) for v in value):
         return [v.strip() for v in value if v.strip()]
-    if kind == "project_rules" and isinstance(value, list):
-        for rule in value:
-            if not (isinstance(rule, dict) and set(rule) == {"folder", "allowed_tools"}
-                    and isinstance(rule["folder"], str) and isinstance(rule["allowed_tools"], list)
-                    and all(isinstance(t, str) for t in rule["allowed_tools"])):
-                raise ValueError(f"{label}: each rule needs a folder and a list of allowed tools")
-        return value
     raise ValueError(f"{label}: {value!r} is not a valid value")

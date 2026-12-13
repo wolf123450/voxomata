@@ -10,137 +10,53 @@ import sys
 import threading
 import time
 import uuid
-from collections import deque
 from dataclasses import asdict
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 import numpy as np
 
-from bridge import agents, projects
+from bridge import actions, agents, projects, records
+from bridge.common import data_dir
 
 from . import history, voices
 from .alerts import Watcher, spoken_name, spoken_question
-from .approval import is_clear_no, is_clear_yes
 from .config import ROOT, Config
 from .conversation import Conversation, Hooks
+from .updates import Updates
 
 log = logging.getLogger("voice.engine")
-EVENTS_KEPT = 40
 ALERT_SECONDS = 600  # an alert that could not be spoken for this long is only shown
 
 TOOL_LABELS = {
     "get_status": "Checking your agents", "list_projects": "Looking through your projects",
     "project_details": "Looking at a project", "agent_details": "Checking on an agent",
     "list_files": "Looking through files", "read_file": "Reading a file", "search_files": "Searching files",
-    "propose_agent": "Preparing an agent", "propose_message": "Preparing a message",
+    "start_session": "Starting a session", "send_to_session": "Sending your words",
+    "open_in_desktop": "Opening the desktop app", "WebSearch": "Searching the web",
     "find_files": "Finding files", "read_reply": "Reading the reply", "get_call_settings": "Checking the voice settings",
     "change_call_settings": "Changing the voice settings",
 }
+ACTIONS = ("start_session", "send_to_session", "open_in_desktop")
 
 
-class Approvals:
-    """The only way to start an agent or message a session.
-
-    A spoken yes counts only as the direct answer to the proposal: it must be the next thing the user says
-    after hearing it. Anything else leaves it waiting for the Approve button.
-    """
-
-    def __init__(self, config: Config, emit, say=lambda text: None, carried_out=lambda proposal: None) -> None:
-        self._say = say
-        self._carried_out = carried_out
-        self._config = config
-        self._emit = emit
-        self._asked: str | None = None    # proposal just read out, waiting for an answer
-        self._proposed = False            # a proposal was made in the current reply
-        waiting = agents.pending()
-        self._known = waiting and waiting["id"]  # so a failed attempt is not mistaken for an older proposal
-        self._lock = threading.Lock()
-
-    @property
-    def asking(self) -> bool:
-        """The next words may be the answer. Nothing else may be said now, or a yes could mean something else."""
-        if self._asked is None:
-            return self._proposed
-        waiting = agents.pending()
-        return bool(waiting) and waiting["id"] == self._asked
-
-    def show(self) -> None:
-        if proposal := agents.pending():
-            self._emit("proposal", proposal=proposal)
-
-    def proposed(self) -> None:
-        proposal = agents.pending()
-        if proposal and proposal["id"] != self._known:
-            self._known = proposal["id"]
-            self._proposed = True
-            self.show()
-
-    def question(self) -> str | None:
-        """Said by the app itself, so the project and permissions are always the real ones."""
-        if not self._proposed:
-            return None
-        self._proposed = False
-        if not (proposal := agents.pending()):
-            return None
-        self._asked = proposal["id"]
-        if proposal.get("kind") == "message":  # all of it, because its wording may come from text Claude has read
-            ask = "Send it?" if self._config.approve_by_voice else "Press Send if you want it."
-            return f"For {proposal['target']}, in {proposal['project']}. The message is: {proposal['task']} — {ask}"
-        rights = "and it can make changes" if proposal["can_edit"] else "read-only"
-        ask = "Go ahead?" if self._config.approve_by_voice else "Press Approve if you want it."
-        return f"That's in {proposal['project']}, {rights}. {ask}"
-
-    def answer(self, text: str, heard_all: bool) -> str | None:
-        """Returns a note for Claude about what the app did."""
-        asked, self._asked, self._proposed = self._asked, None, False
-        proposal = agents.pending()
-        if not asked or not proposal or proposal["id"] != asked:
-            return None
-        message = proposal.get("kind") == "message"
-        if is_clear_no(text):
-            self.reject(asked)
-            if message:
-                return "The user turned down the message. It was not sent."
-            return "The user turned down the proposed agent. It was not started."
-        if self._config.approve_by_voice and heard_all and is_clear_yes(text):
-            if message:
-                self._say("Sending it.")  # takes a few seconds
-            result = self.approve(asked)
-            if message and result["state"] == "started":
-                return (f"The user approved, and the app put the message in the inbox of {result['target']}. "
-                        "The app will tell you both when it answers.")
-            if message:
-                return f"The user approved, but there was a problem: {result['error']}"
-            if result["state"] == "started":
-                return (f"The user approved, and the app started the agent in {result['project']}. "
-                        f"Its id is {result['agent_id']}, for agent_details.")
-            return f"The user approved, but the agent could not be started: {result['error']}"
-        if message:
-            return "The message was not sent. If the user still wants it, propose it again."
-        return "The proposed agent was not started. If the user still wants it, propose it again."
-
-    def approve(self, proposal_id: str) -> dict:
-        with self._lock:
-            waiting = agents.pending()
-            if not waiting or waiting["id"] != proposal_id:
-                raise ValueError("That proposal is no longer waiting for an answer.")
-            self._emit("proposal", proposal={**waiting, "state": "starting"})
-            result = agents.launch(self._config, proposal_id)
-        log.info("proposal %s: %s", proposal_id, result["state"])
-        self._emit("proposal", proposal=result)
-        self._carried_out(result)
-        return result
-
-    def reject(self, proposal_id: str) -> None:
-        self._emit("proposal", proposal=agents.set_state(proposal_id, "rejected"))
+def describe_action(record: dict) -> tuple[str, str, str]:
+    """Kind, title and text of the update about something the user asked for."""
+    where = f"{record['target']} in {record['project']}"
+    done, problem = {
+        "start": (f"Started a session in {record['project']}", f"Could not start a session in {record['project']}"),
+        "message": (f"Sent your words to {where}", f"Your words did not reach {where}"),
+        "desktop": (f"Opened {where} in the desktop app", f"Could not open {where} in the desktop app"),
+    }[record["kind"]]
+    if record["state"] == "started":
+        return "sent", done, record["text"]
+    return "failed", problem, "\n\n".join(t for t in (record["error"], record["text"]) if t)
 
 
 class Engine(Hooks):
     def __init__(self, send) -> None:
         self._send_line = send
         self.config = Config.load()
-        self.approvals = Approvals(self.config, self.emit, self._say, self._record)
         self.call: history.Call | None = None
         self.conversation: Conversation | None = None
         self._streams: list = []
@@ -153,10 +69,12 @@ class Engine(Hooks):
         self._refresh = threading.Event()
         self._call_lock = threading.Lock()
         self._closing = False
-        self._events: deque[dict] = deque(maxlen=EVENTS_KEPT)  # newest last
+        self._updates = Updates(data_dir() / "updates.json")
+        self._actions_lock = threading.Lock()
+        self._shown = {r["id"] for r in records.every()}  # actions already listed under Updates
         self._to_say: list[dict] = []
         self._statuses: dict[str, str] = {}
-        self._replied: dict[str, float] = {}  # session: when its reply was reported
+        self._told: dict[str, float] = {}  # session: when its last message was reported
 
     def emit(self, kind: str, **fields) -> None:
         self._send_line(json.dumps({"type": kind, **fields}, ensure_ascii=False))
@@ -219,75 +137,96 @@ class Engine(Hooks):
                 log.warning("could not list projects: %s", error)
             self._refresh.wait(self.config.refresh_seconds)
 
-    # --- news about other sessions ---
+    # --- news about sessions ---
 
-    def _event(self, kind: str, title: str, text: str = "", when: str | None = None, new: bool = True) -> None:
-        """Something the app did or noticed. Listed in the window, and part of the call if there is one."""
+    def _event(self, kind: str, title: str, text: str = "") -> None:
+        """Something the app did or noticed. Listed under Updates, and part of the call if there is one."""
         event = {"id": uuid.uuid4().hex, "kind": kind, "title": title, "text": text,
-                 "time": when or datetime.now().astimezone().isoformat(timespec="seconds")}
-        self._events.append(event)
-        if new:
-            self.emit("event", event=event)
-            self.message({**event, "role": "notice", "final": True, "interrupted": False})
+                 "time": datetime.now().astimezone().isoformat(timespec="seconds")}
+        self._updates.add(event)
+        self.emit("event", event=event)
+        self.message({**event, "role": "notice", "final": True, "interrupted": False})
 
-    def _record(self, proposal: dict) -> None:
-        """Shows what was done because the user asked for it."""
-        ok = proposal["state"] == "started"
-        if proposal.get("kind") == "message":
-            where = f"{proposal['target']} in {proposal['project']}"
-            title = f"Claude Voice sent your message to {where}" if ok else f"Your message to {where} had a problem"
-        else:
-            title = f"Agent {'started' if ok else 'did not start'} in {proposal['project']}"
-        self._event("sent" if ok else "failed", title, proposal["task"] if ok else proposal["error"] or "")
+    def _show_actions(self) -> None:
+        """Show what the tools did since the last look. They run in another process and leave a record."""
+        with self._actions_lock:
+            for r in records.every():
+                if r["id"] not in self._shown and r["state"] != "starting":
+                    self._shown.add(r["id"])
+                    self._event(*describe_action(r))
 
     def _watch_sessions(self) -> None:
-        for p in agents.sent_messages(self.config)[-EVENTS_KEPT // 2:]:
-            where = f"{p['target']} in {p['project']}"
-            self._event("sent", f"Claude Voice sent your message to {where}", p["task"],
-                        p.get("sent_at") or p["created_at"], new=False)
-            if p.get("reply"):
-                self._event("reply", f"{where} replied", p["reply"], p["replied_at"], new=False)
-        self._events = deque(sorted(self._events, key=lambda e: datetime.fromisoformat(e["time"])), EVENTS_KEPT)
-        self.send_events()
         watcher = Watcher()
         while not self._closing:
+            working = False
             try:
-                self._look_for_news(watcher)
+                working = self._look_for_news(watcher)
             except Exception as error:
                 log.warning("could not check the sessions: %s", error)
-            time.sleep(4 if watcher.unsure else self.config.refresh_seconds)
+            time.sleep(3 if working or watcher.unsure else self.config.refresh_seconds)
 
-    def _look_for_news(self, watcher: Watcher) -> None:
-        for p in agents.check_replies(self.config):
-            self._replied[p["session"]] = time.monotonic()
-            self._event("reply", f"{p['target']} in {p['project']} replied", p["reply"])
-            name = spoken_name({"name": p["target"], "project": p["project"]})
+    def _look_for_news(self, watcher: Watcher) -> bool:
+        """Returns True if a session from this app is working, so its answer may come soon."""
+        self._show_actions()
+        now = time.monotonic()  # before any message is reported, see _told below
+        for r in actions.check_replies(self.config):
+            self._told[r["agent_id"]] = time.monotonic()
+            self._event("reply", f"{r['target']} in {r['project']} replied", r["reply"])
+            name = spoken_name({"name": r["target"], "project": r["project"]})
             self._announce(f"{name} replied.", f"{name} has answered the message the user sent it. Call read_reply to "
                            "read the answer, then tell the user what it says in one or two short sentences.", True)
         items = agents.watch_list(self.config)
         self._statuses = {a["id"]: a["status"] for a in items}
-        for kind, agent in watcher.step(items, time.monotonic(), self.config.alert_after_seconds):
-            if kind == "finished" and agent["_since"] <= self._replied.get(agent["_session"], -1):
-                continue  # its reply was the news
-            self._report(kind, agent)
+        ours = records.followed()
+        for said in actions.check_started(self.config, items):
+            self._report_said(**said)
+        for kind, agent in watcher.step(items, now, self.config.alert_after_seconds, set(ours)):
+            if agent["id"] in ours and kind == "finished":
+                continue  # check_started reports what it said
+            info = agents.waiting_info(self.config, agent) if kind == "blocked" else None
+            if agent["_since"] <= self._told.get(agent["id"], -1) and not (
+                    info and (info["questions"] or info["plan"] or info["tools"])):
+                continue  # its message was the news
+            self._report(kind, agent, info, agent["id"] in ours)
+        return any(self._statuses.get(ident) == "busy" for ident in ours)
 
-    def _report(self, kind: str, agent: dict) -> None:
+    def _report_said(self, record: dict, text: str, status: str) -> None:
+        """A session that was started from this app ended a turn with a message."""
+        ident = record["agent_id"]
+        self._told[ident] = time.monotonic()
+        name = spoken_name({"name": record["target"], "project": record["project"]})
+        shown = f"{record['target']} in {record['project']}"
+        kind, title, said = {
+            "blocked": ("blocked", "asks you something", "has a question."),
+            "failed": ("failed", "stopped with a problem", "stopped with a problem."),
+            "done": ("finished", "finished", "has finished."),
+        }.get(status, ("reply", "replied", "replied."))
+        self._event(kind, f"{shown} {title}", text)
+        note = f"{name} {said} The user started it from this app. Call agent_details for {ident} to read its latest message, "
+        note += ("then tell the user what it asks. Send their answer with send_to_session." if kind == "blocked"
+                 else "then tell the user what it says in one or two short sentences.")
+        self._announce(f"{name} {said}", note, True, ident if kind == "blocked" else None)
+        if status == "done" and record.get("desktop"):
+            try:
+                actions.open_in_desktop(self.config, ident)
+            except Exception as error:
+                log.warning("could not open %s in the desktop app: %s", ident, error)
+            self._show_actions()
+
+    def _report(self, kind: str, agent: dict, info: dict | None, ours: bool) -> None:
         name, shown = spoken_name(agent), f"{agent['name']} in {agent['project']}"
         if kind == "blocked":
-            lines = agents.waiting_lines(agent, agents.waiting_info(self.config, agent))
+            lines = agents.waiting_lines(agent, info)
             self._event(kind, f"{shown} needs you", "\n".join(lines))
+            answer = " If the user answers, send their words to it with send_to_session." if ours else ""
             self._announce(f"{name} needs you. {spoken_question(lines[0])}",
-                           f"The app told the user that {name} is waiting for them; agent_details has the question.",
+                           f"The app told the user that {name} is waiting for them; agent_details has the question.{answer}",
                            agent_id=agent["id"])
             return
         latest = agents.agent_digest(self.config, agent).get("latest") or ""
-        self._event(kind, f"{shown} {'finished' if kind == 'finished' else 'stopped with a problem'}", latest)
         said = f"{name} {'has finished' if kind == 'finished' else 'stopped with a problem'}."
-        if agents.started_here(agent):
-            self._announce(said, f"{said} The user started it from this app. Call agent_details for {agent['id']}, then "
-                           "tell the user the result in one or two short sentences.", True)
-        else:
-            self._announce(said, f"The app told the user: {said} agent_details has more, if they ask.")
+        self._event(kind, f"{shown} {'finished' if kind == 'finished' else 'stopped with a problem'}", latest)
+        self._announce(said, f"The app told the user: {said} agent_details has more, if they ask.")
 
     def _announce(self, text: str, note: str, carry_on: bool = False, agent_id: str | None = None) -> None:
         if self.config.alerts != "show":
@@ -304,7 +243,7 @@ class Engine(Hooks):
             item = self._to_say[0]
             try:
                 if conversation := self.conversation:
-                    if not self.approvals.asking and conversation.speak_up(item["text"], item["note"], item["carry_on"]):
+                    if conversation.speak_up(item["text"], item["note"], item["carry_on"]):
                         log.info("told the user: %s", item["text"])
                         self._to_say.pop(0)
                 else:
@@ -321,15 +260,13 @@ class Engine(Hooks):
         return bool(answered) or time.monotonic() - item["time"] > ALERT_SECONDS
 
     def send_events(self) -> None:
-        self.emit("events", items=list(self._events))
+        self.emit("events", items=self._updates.items())
 
     # --- hooks from the conversation ---
 
-    def _say(self, text: str) -> None:
-        if conversation := self.conversation:
-            conversation.say(text)
-
     def message(self, message: dict) -> None:
+        if message["role"] == "user":
+            self._refresh.set()  # they may ask about sessions next
         if call := self.call:
             message["call_id"] = call.id
             call.put(message)
@@ -338,19 +275,12 @@ class Engine(Hooks):
     def activity(self, tool_id: str, name: str, state: str) -> None:
         tool = name.rsplit("__", 1)[-1]
         self.emit("activity", id=tool_id, label=TOOL_LABELS.get(tool, "Looking something up"), state=state)
-        if tool in ("propose_agent", "propose_message") and state == "done":
-            self.approvals.proposed()
+        if tool in ACTIONS and state != "running":
+            self._show_actions()
+            self._refresh.set()
         elif tool == "change_call_settings" and state == "done":
             self.config.update(asdict(Config.load()))  # before the next sentence is spoken
             self.send_settings()
-
-    def before_send(self, text: str, heard_all: bool) -> str | None:
-        note = self.approvals.answer(text, heard_all)
-        self._refresh.set()
-        return note
-
-    def after_reply(self) -> str | None:
-        return self.approvals.question()
 
     # --- commands from the window ---
 
@@ -365,7 +295,6 @@ class Engine(Hooks):
         self.send_settings()
         self.send_calls()
         self.send_events()
-        self.approvals.show()
         if self.call:
             self.emit("call", id=self.call.id, started_at=self.call.started_at, messages=self.call.messages)
         self._refresh.set()
@@ -466,12 +395,9 @@ class Engine(Hooks):
             raise ValueError("Start a call first.")
         return self.conversation
 
-    def do_approve(self, id: str) -> None:
-        self.approvals.approve(id)
-        self._refresh.set()
-
-    def do_reject(self, id: str) -> None:
-        self.approvals.reject(id)
+    def do_clear_updates(self, ids: list[str]) -> None:
+        self._updates.remove(ids)
+        self.send_events()
 
     def do_set(self, values: dict) -> None:
         try:

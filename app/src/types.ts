@@ -42,22 +42,6 @@ export interface Agent {
   started_at: string
 }
 
-export type ProposalState = 'pending' | 'starting' | 'started' | 'rejected' | 'replaced' | 'failed'
-export interface Proposal {
-  id: string
-  kind?: 'agent' | 'message'
-  target?: string | null
-  project: string
-  folder: string
-  task: string
-  can_edit: boolean
-  allowed_tools: string[]
-  state: ProposalState
-  error: string | null
-  agent_id: string | null
-  created_at: string
-}
-
 export interface CallSummary {
   id: string
   started_at: string
@@ -71,11 +55,6 @@ export interface CallDetail {
   messages: Message[]
 }
 
-export interface ProjectRule {
-  folder: string
-  allowed_tools: string[]
-}
-
 export interface FieldBase {
   key: string
   label: string
@@ -86,7 +65,7 @@ export interface FieldBase {
 }
 export type SettingValue = unknown
 export type SettingField = FieldBase & {
-  type: 'bool' | 'number' | 'text' | 'choice' | 'list' | 'project_rules' | string
+  type: 'bool' | 'number' | 'text' | 'choice' | 'list' | string
   min?: number
   max?: number
   step?: number

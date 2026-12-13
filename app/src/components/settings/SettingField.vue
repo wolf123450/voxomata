@@ -90,9 +90,6 @@
       <!-- list -->
       <ListEditor v-else-if="field.type === 'list'" :model-value="listValue" :label="field.label" :folders="field.folders" @update:model-value="settings.set(field.key, $event)" />
 
-      <!-- project_rules -->
-      <RulesEditor v-else-if="field.type === 'project_rules'" :model-value="rulesValue" @update:model-value="settings.set(field.key, $event)" />
-
       <p v-else class="hint">This kind of setting ({{ field.type }}) is not supported by this version of the app.</p>
     </div>
 
@@ -103,11 +100,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { mdiRestore, mdiInformationOutline, mdiAlertCircleOutline } from '@mdi/js'
-import type { ProjectRule, SettingField } from '@/types'
+import type { SettingField } from '@/types'
 import { useSettingsStore } from '@/stores/settings'
 import { useEngineStore } from '@/stores/engine'
 import ListEditor from './ListEditor.vue'
-import RulesEditor from './RulesEditor.vue'
 
 const props = defineProps<{ field: SettingField }>()
 const settings = useSettingsStore()
@@ -118,7 +114,7 @@ const nextCallNote = 'A running call keeps the old value until the next call.'
 const value = computed(() => settings.valueOf(props.field.key))
 const isDefault = computed(() => settings.isDefault(props.field))
 const error = computed(() => settings.errors[props.field.key])
-const wide = computed(() => ['list', 'project_rules'].includes(props.field.type) || (props.field.type === 'text' && props.field.multiline))
+const wide = computed(() => props.field.type === 'list' || (props.field.type === 'text' && props.field.multiline))
 
 // number
 const numValue = computed(() => (typeof value.value === 'number' ? value.value : Number(props.field.default) || 0))
@@ -163,7 +159,6 @@ function onChoice(raw: string) {
 
 // list, rules
 const listValue = computed(() => (Array.isArray(value.value) ? (value.value as string[]) : []))
-const rulesValue = computed(() => (Array.isArray(value.value) ? (value.value as ProjectRule[]) : []))
 </script>
 
 <style scoped>

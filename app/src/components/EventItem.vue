@@ -4,6 +4,7 @@
       <AppIcon :path="ICON[event.kind] ?? mdiInformationOutline" :size="15" class="icon" />
       <span class="title">{{ event.title }}</span>
       <time class="when" :datetime="event.time">{{ when ?? formatTime(event.time) }}</time>
+      <button v-if="removable" type="button" class="remove btn-ghost" :aria-label="`Clear: ${event.title}`" title="Clear" @click="emit('remove')"><AppIcon :path="mdiClose" :size="13" /></button>
     </div>
     <p v-if="event.text" class="text" :class="{ 'text--short': long && !open }">{{ event.text }}</p>
     <button v-if="long" type="button" class="more btn-ghost" :aria-expanded="open" @click="open = !open">{{ open ? 'Show less' : 'Show all' }}</button>
@@ -12,11 +13,12 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { mdiSendCheckOutline, mdiReplyOutline, mdiHandBackRight, mdiCheckCircleOutline, mdiAlertCircleOutline, mdiInformationOutline } from '@mdi/js'
+import { mdiSendCheckOutline, mdiReplyOutline, mdiHandBackRight, mdiCheckCircleOutline, mdiAlertCircleOutline, mdiInformationOutline, mdiClose } from '@mdi/js'
 import type { AppEvent, EventKind } from '@/types'
 import { formatTime } from '@/utils/format'
 
-const props = defineProps<{ event: AppEvent; when?: string }>()
+const props = defineProps<{ event: AppEvent; when?: string; removable?: boolean }>()
+const emit = defineEmits<{ remove: [] }>()
 const ICON: Record<EventKind, string> = { sent: mdiSendCheckOutline, reply: mdiReplyOutline, blocked: mdiHandBackRight, finished: mdiCheckCircleOutline, failed: mdiAlertCircleOutline }
 const open = ref(false)
 const long = computed(() => props.event.text.length > 160 || props.event.text.split('\n').length > 3)
@@ -33,6 +35,7 @@ const long = computed(() => props.event.text.length > 160 || props.event.text.sp
 .event--finished .icon { color: var(--success-color); }
 .event--failed .icon { color: var(--error-color); }
 .title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.remove { padding: 3px; margin: -2px -5px 0 -2px; color: var(--text-tertiary); line-height: 0; }
 .when { font-size: 11px; color: var(--text-tertiary); white-space: nowrap; }
 .text { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .text--short { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

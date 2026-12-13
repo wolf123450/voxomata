@@ -21,8 +21,8 @@ def test_claude_can_change_its_voice(saved):
 
 
 @pytest.mark.parametrize("values", [
-    {"voice": "zz_nobody"}, {"speech_speed": 9}, {}, {"approve_by_voice": True}, {"hidden_folders": "x"},
-    {"project_roots": "C:\\"}, {"project_rules": "x"}, {"private_files": "x"}, {"model": "opus"}])
+    {"voice": "zz_nobody"}, {"speech_speed": 9}, {}, {"allow_agents": True}, {"hidden_folders": "x"},
+    {"project_roots": "C:\\"}, {"start_in": "desktop"}, {"private_files": "x"}, {"model": "opus"}])
 def test_nothing_else_can_be_changed(saved, values):
     with pytest.raises(ToolError):
         tools.change_call_settings(values)
@@ -32,4 +32,4 @@ def test_nothing_else_can_be_changed(saved, values):
 def test_settings_listing_has_voices_and_no_private_settings(saved):
     listed = {s["key"]: s for s in tools.get_call_settings()}
     assert {"value": "bm_george", "label": "George (British, male)"} in listed["voice"]["options"]
-    assert not {"project_roots", "approve_by_voice", "hidden_folders"} & set(listed)
+    assert not {"project_roots", "allow_agents", "hidden_folders"} & set(listed)

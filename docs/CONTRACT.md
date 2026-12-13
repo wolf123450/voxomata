@@ -3,13 +3,13 @@
 ```
 app/     Tauri 2 + Vue. The window. Starts the engine and talks to it.
 voice/   Python engine. Microphone, speech models, the Claude conversation, settings, call history.
-bridge/  Python tools Claude can use in a call: projects, running agents, reading files, proposing agents.
+bridge/  Python tools Claude can use in a call: projects, files, and starting and talking to sessions.
 ```
 
 - `app/` starts `.venv\Scripts\python.exe -u -m voice.engine` in the repository root and exchanges one JSON
   object per line over stdin and stdout (UTF-8). stderr is log text. When stdin closes, the engine ends.
-- The engine starts `claude -p` with `bridge.server` as its only MCP server.
-- The engine also imports `bridge` directly for the agents panel and to launch approved agents.
+- The engine starts `claude -p` with web search and two MCP servers: `bridge.server`, and `voice.tools` for the voice settings.
+- The engine also imports `bridge` directly, for the agents list and to notice what sessions say.
 
 ## Engine to app
 
@@ -22,8 +22,7 @@ Every object has `type`. Ignore unknown types and fields.
 | `message` | `message`: a Message. The same `id` again replaces the earlier one (replies stream this way) |
 | `activity` | `id`, `label` ("Checking running agents"), `state`: `running`, `done`, `failed` |
 | `agents` | `items`: Agent list, `updated_at`, `error`: text or null |
-| `proposal` | `proposal`: a Proposal. The same `id` again replaces the earlier one |
-| `events` | `items`: Event list, oldest first. Sent after `hello` |
+| `events` | `items`: Event list, oldest first. Sent after `hello` and `clear_updates` |
 | `event` | `event`: a new Event |
 | `settings` | `groups`: see `Config.describe()` in `voice/config.py` |
 | `calls` | `items`: `{id, started_at, title, message_count}`, newest first |
@@ -33,15 +32,12 @@ Every object has `type`. Ignore unknown types and fields.
 **Message:** `{id, call_id, role, text, time, final, interrupted}`. `role`: `user`, `assistant`, `notice`, `error`.
 A `notice` made from an Event also has its `kind` and `title`.
 
-**Event:** `{id, kind, title, text, time}`. `kind`: `sent` (done because the user asked), `reply`, `blocked`, `finished`,
-`failed`. `text` can be long and comes from other sessions.
+**Event:** `{id, kind, title, text, time}`. `kind`: `sent` (done because the user asked; `text` is exactly what was sent),
+`reply`, `blocked`, `finished`, `failed`. `text` can be long and can come from other sessions. Stored in
+`data/updates.json`, newest 200.
 
 **Agent:** `{id, name, project, folder, kind, status, started_at}`. `kind`: `interactive`, `background`.
 `status`: `busy`, `idle`, `blocked`, `unknown`, and `done` or `failed` for agents this app started in the last day.
-
-**Proposal:** `{id, kind, target, project, folder, task, can_edit, allowed_tools, state, error, agent_id, created_at}`.
-`state`: `pending`, `starting`, `started`, `rejected`, `replaced`, `failed`. `kind`: `agent`, or `message`: `task` is then
-the text for the open session named `target`, and `started` means it is in that session's inbox.
 
 Times are ISO 8601 with offset.
 
@@ -54,7 +50,6 @@ A settings field is `{key, label, type, help, value, default, applies, ...}`:
 | `text` | optional `multiline` |
 | `choice` | `options`: `{value, label}`. `value` may be null |
 | `list` | strings. `folders: true` means offer a folder picker |
-| `project_rules` | `[{folder, allowed_tools: [string]}]` |
 
 `applies: "next_call"` means a running call keeps the old value. Say so in the app.
 
@@ -62,11 +57,11 @@ A settings field is `{key, label, type, help, value, default, applies, ...}`:
 
 | type | fields | effect |
 | --- | --- | --- |
-| `hello` | | Engine sends `status`, `settings`, `calls`, `agents`, any pending `proposal` and the current call's messages |
+| `hello` | | Engine sends `status`, `settings`, `calls`, `events`, `agents` and the current call's messages |
 | `start_call`, `end_call` | | |
 | `send_text` | `text` | Typed instead of spoken. Needs a call |
 | `stop_speaking` | | Stops the current reply |
-| `approve`, `reject` | `id` | Answer a proposal |
+| `clear_updates` | `ids` | Removes these Events for good |
 | `set` | `values`: `{key: value}` | Engine saves and answers with `settings`, or `error` and the unchanged `settings` |
 | `preview_voice` | | Speaks a sample with the current voice settings |
 | `get_call`, `delete_call` | `id` | |
@@ -75,17 +70,35 @@ A settings field is `{key, label, type, help, value, default, applies, ...}`:
 ## bridge, as used by the engine
 
 ```python
-from bridge import agents, projects
+from bridge import actions, agents, projects, records
 
 projects.list_projects(config) -> list[Project]      # name, folder, group, last_activity
 agents.list_agents(config) -> list[dict]             # the Agent shape above. Raises BridgeError
-agents.pending() -> dict | None                      # the Proposal shape above
-agents.set_state(proposal_id, state, error=None, agent_id=None) -> dict
-agents.launch(config, proposal_id) -> dict           # starts it, returns the updated Proposal. Blocking
+agents.watch_list(config) -> list[dict]              # all of them, fresh, with private `_` fields
+records.every() -> list[dict]                        # what the tools did, oldest first
+records.followed() -> dict[str, dict]                # sessions started here that are still in the background
+actions.check_started(config, live) -> list[dict]    # what those said since the last call: {record, text, status}
+actions.check_replies(config) -> list[dict]          # answers to messages for other sessions
+actions.open_in_desktop(config, agent)               # when a desktop session has finished
 ```
 
-Proposals are files in `data/proposals/`, because the MCP server is a separate process. A new proposal
-marks an earlier pending one `replaced`.
+## How Claude acts
 
-**Claude has no tool that starts an agent or sends a message.** It can only propose. The engine acts after the user
-says a clear yes or clicks Approve. It reads a message aloud in full first.
+Three tools act at once, without asking the user: `start_session`, `send_to_session` and `open_in_desktop`. Each leaves a
+record in `data/actions/`, because the MCP server is a separate process. The engine turns every record into an Event.
+
+**Record:** `{id, kind, state, error, project, folder, target, agent_id, session, text, created_at, ...}`. `kind`:
+`start`, `message`, `desktop`. `state`: `starting`, `started`, `failed`.
+
+| Action | How |
+| --- | --- |
+| Start a session | `claude --bg --name … -- "[tag] words"` in the project folder. No option changes its permissions. `--model` only if one is set |
+| Answer a waiting session that was started here | `claude stop <id>`, wait until its process is gone, then `claude --bg --resume <session> -- "[tag] words"`. It keeps its id and options, and the words count as the user's own |
+| Talk to any other session, or a working one | The `SendMessage` tool, called by a one-off `claude -p`. What it sent is compared with the user's words |
+| Open in the desktop app | Stop it, then `claude --desktop --resume <session>` in a hidden console, because it needs a terminal |
+
+Resuming a session that still runs makes Claude Code start a copy. The app stops that copy and reports the problem.
+A session that was moved to the desktop app is not listed, and cannot get messages, until the user types there.
+
+What a started session says comes from its transcript: the text that ends each turn. Its status then decides whether
+that is a question (`blocked`), a report (`done`), a problem (`failed`) or a reply.

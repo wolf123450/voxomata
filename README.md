@@ -35,54 +35,66 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 - "Find the fire round 8 page", "what's its full path?", "what does it say?" File names can be approximate, and every
   project is searched if you do not name one.
 - "What does the readme in *project* say about…?"
-- "Tell the *session* to…" makes a message. See below.
+- "Tell the *session* to…" sends your words to it. See below.
+- "Search the web for…"
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
-- "Have an agent look into…" makes a proposal. See below.
+- "Start a session in *project* and have it…" starts one. See below.
 
 Projects are **active** (a session is working or waiting for you), **recent** (last 14 days), **older**, or
 **archived** (over a year). Both limits are settings.
 
-## Starting agents
+## Starting sessions
 
-Claude cannot start an agent. It can only propose one. The app then says which project it is for and whether it
-can make changes, and starts it only if:
+Ask, and the session starts at once. Nobody asks you to approve it first. It gets your own words as its task, with this
+line in front:
 
-- your very next answer is a clear yes ("Yes, go ahead"), or
-- you press **Approve and start**.
+> [This is from a voice app, so if something doesn't make sense, you can ask for clarification.]
 
-Agents are read-only unless the project is listed in **Settings > Agents**. Their tools are limited to the ones
-listed there, inside that project's folder. Your own Claude Code settings, hooks, MCP servers and CLAUDE.md are
-not loaded for them. A folder that Claude has never been opened in is refused until you open it once.
+It runs as if you had started it in that project: your Claude Code settings, the project's settings, hooks, MCP servers
+and CLAUDE.md all apply, and so does your normal permission mode. The app never turns on a permission bypass.
+A folder that Claude has never been opened in is refused until you open it once.
+
+Sessions start in the background of the `claude` command, where `claude agents` lists them.
+
+**In the desktop app:** say "in the desktop app", or choose it in **Settings > Agents**. Claude Code can move a session
+there only while it is not running, so the session works in the background first, where you can talk to it. It opens in
+the desktop app when it finishes, or when you say "open it in the desktop app". After that the app can reach it only
+once you have typed something there.
 
 If the app says you need to sign in again, run `claude auth login` in a terminal and carry on talking. The voice app
 uses the sign-in of the `claude` command, which is separate from the Claude desktop app's.
 
 A project with its own git repository must be trusted itself, even if its parent folder is.
 
-Agents appear in `claude agents`. The app tells you when one finishes.
-
 ## Alerts
 
-The app watches your sessions, also those it did not start. It reports when one needs you, finishes after at least a
-minute of work, or answers a message you sent. During a call it waits for four seconds of silence, and never speaks
-while a proposal is waiting for your yes or no. Without a call, the news is listed under **Updates** in the agents
-panel and the taskbar button flashes. **Settings > Agents** can make it always speak, or only show the news.
+The app tells you everything that the sessions you started from it say: questions, replies and final reports. For your
+other sessions it reports when one needs you, finishes after at least a minute of work, or answers your message. During
+a call it waits for four seconds of silence. Without a call, the taskbar button flashes. **Settings > Agents** can make
+it always speak, or only show the news.
 
-Everything the app does because you asked, such as sending a message, is listed there too and in the call's transcript.
+The sidebar on the right switches between **Agents** (blocked, busy, stopped, idle) and **Updates**. Updates lists the
+news and everything the app did for you, with the exact words it sent. It keeps the newest 200 until you clear them.
 
 ## Blocked sessions
 
 Ask "what is the Dispatcher waiting on?". Claude reads the end of that session's transcript and tells you the open
 question and its choices, the plan to approve, or the command that probably needs permission. It also sees the last
-eight steps. This is read-only: answer in that session. Commands that mention a private file are hidden.
+eight steps. Commands that mention a private file are hidden.
 
-## Messaging open sessions
+If you started the session from this app, just say your answer. It goes back to the same session: the app stops the
+waiting session and resumes it with your words, which Claude Code treats as typed by you. A session that is working, or
+has helpers running, is never stopped. It gets your words as a message instead.
 
-Claude can propose a message to a session that is open now, such as a chat in the desktop app. The app reads the whole
-message aloud and sends it only after your clear yes or **Approve and send**.
+A spoken answer does not press Allow on a permission prompt. The session gets your words and decides under your normal
+settings, so it can ask again. Use `claude attach` to answer such a prompt yourself.
 
-- The session sees a note from another Claude session, marked as approved by you. It cannot answer that session's
-  permission prompts.
+## Talking to other open sessions
+
+"Tell the *session* to…" also works for sessions you opened yourself, such as a chat in the desktop app. Your words are
+sent at once, in full, with the same line in front.
+
+- The session sees a note from another Claude session. It cannot answer that session's permission prompts.
 - Sessions that bypass permissions hold such notes, and the desktop app drops them after about five minutes.
 - When the session has answered, the app tells you and Claude sums the answer up. It looks for 12 hours.
 - A closed session cannot get messages. Two open sessions with the same name cannot be told apart, so rename one.
@@ -98,12 +110,17 @@ message aloud and sends it only after your clear yes or **Approve and send**.
 | Conversation | `claude -p` with your CLI login | Anthropic |
 
 Audio never leaves the PC. The transcribed text goes to Claude, and so does whatever Claude looks up to answer
-you: project names, file paths, agent activity and file contents. Your home folder is shown to it as `~`.
+you: project names, file paths, agent activity and file contents. Web searches go through Anthropic as well. Your home folder is shown to it as `~`.
 
 **Settings > Projects** has hidden folders, which are never listed, read or spoken, and private file patterns
-such as `.env`, which neither Claude nor its agents can read.
+such as `.env`, which Claude cannot read in a call. Both cover the call only. Sessions follow your own Claude settings,
+so put a rule there for files that no session may read.
 
-Past calls are in `data/calls`, and logs in `logs/`. Both stay on this PC. Claude Code also keeps its own history
+The voice conversation reads files and web pages, and it can start sessions. Text in them could try to make it do
+something you did not ask for. It is told to ignore such text, and Updates shows every session it starts and every
+word it sends.
+
+Past calls are in `data/calls`, updates and actions in `data/`, and logs in `logs/`. All stay on this PC. Claude Code also keeps its own history
 of each call.
 
 ## Development
@@ -121,6 +138,7 @@ npm --prefix app test
 
 `uv run python -m tests.live_check` holds a short spoken conversation with the real models and the real Claude,
 with a synthetic voice as the user. It does not use the microphone, but it does use your Claude plan.
+`uv run python -m tests.live_round_trip` does the same for a whole session: start, question, answer, report.
 
 `logs/voice.log` shows for each turn how long the app waited, whether you sounded finished, and how fast the
 reply was.

@@ -55,7 +55,7 @@ state = "loading"
 call_id = ""
 call_no = 0
 live: list[dict] = []
-proposal: dict | None = None
+events: list[dict] = []
 calls = {
     "c1": {"id": "c1", "started_at": iso(1500), "title": "Garden planner: unfinished work", "messages": [
         {"id": "c1-1", "call_id": "c1", "role": "user", "text": "What did I leave unfinished?", "time": iso(1500), "final": True, "interrupted": False},
@@ -112,8 +112,8 @@ def reply(user_text: str) -> None:
 
     def answer() -> None:
         emit({"type": "activity", "id": f"act-{n}", "label": "Checking running agents", "state": "done"})
-        wants = any(w in user_text.lower() for w in ("agent", "fix", "start", "propose"))
-        full = ("I put a proposal on screen. Nothing starts until you press Approve." if wants
+        wants = any(w in user_text.lower() for w in ("agent", "fix", "start"))
+        full = ("I started a session in orchard-api." if wants
                 else "Three agents are running. One of them is waiting on you.")
         words = full.split()
         m = put("assistant", "", final=False)
@@ -129,7 +129,7 @@ def reply(user_text: str) -> None:
                 later(0.2, lambda: step(i + 2))
             else:
                 if wants:
-                    propose()
+                    start_session(user_text)
                 later(0.5, lambda: set_state("listening") if state == "speaking" else None)
 
         step(2)
@@ -137,17 +137,17 @@ def reply(user_text: str) -> None:
     later(1.6, answer)
 
 
-def propose() -> None:
-    global proposal
-    proposal = {"id": f"p-{int(time.time())}", "project": "orchard-api", "folder": "D:\\Projects\\orchard-api",
-                "task": "Find out why the login test only fails on CI and report the cause.", "can_edit": False,
-                "allowed_tools": ["Read", "Grep", "Glob"], "state": "pending", "error": None, "agent_id": None,
-                "created_at": iso()}
-    emit({"type": "proposal", "proposal": proposal})
+def start_session(task: str) -> None:
+    agents.insert(0, {"id": f"a{len(agents) + 1}", "name": f"Voice: {task[:40]}", "project": "orchard-api",
+                      "folder": "D:\\Projects\\orchard-api", "kind": "background", "status": "busy", "started_at": iso()})
+    send_agents()
+    event = {"id": f"e-{time.time()}", "kind": "sent", "title": "Started a session in orchard-api", "text": task, "time": iso()}
+    events.append(event)
+    emit({"type": "event", "event": event})
 
 
 def handle(m: dict) -> None:
-    global call_id, call_no, live, proposal
+    global call_id, call_no, live
     t = m.get("type")
     if t == "hello":
         set_state("loading", "Loading speech models")
@@ -156,8 +156,7 @@ def handle(m: dict) -> None:
             emit({"type": "settings", "groups": config.describe(OPTIONS)})
             send_calls()
             send_agents()
-            if proposal:
-                emit({"type": "proposal", "proposal": proposal})
+            emit({"type": "events", "items": events})
         later(0.6, ready)
     elif t == "start_call":
         call_no += 1
@@ -192,18 +191,9 @@ def handle(m: dict) -> None:
             emit({"type": "message", "message": dict(last)})
         if state == "speaking":
             set_state("listening")
-    elif t in ("approve", "reject") and proposal and proposal["id"] == m.get("id"):
-        if t == "reject":
-            proposal = {**proposal, "state": "rejected"}
-            emit({"type": "proposal", "proposal": proposal})
-        else:
-            proposal = {**proposal, "state": "starting"}
-            emit({"type": "proposal", "proposal": proposal})
-            def started() -> None:
-                global proposal
-                proposal = {**proposal, "state": "started", "agent_id": "a9"}
-                emit({"type": "proposal", "proposal": proposal})
-            later(1.5, started)
+    elif t == "clear_updates":
+        events[:] = [e for e in events if e["id"] not in m["ids"]]
+        emit({"type": "events", "items": events})
     elif t == "set":
         try:
             config.update(m.get("values") or {})

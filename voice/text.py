@@ -3,6 +3,7 @@ import re
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+|\n+")
 _CLAUSE_END = re.compile(r"(?<=[,;:])\s+")
+_SOURCE = re.compile(r"\W*Sources:?\W*|\s*(?:[-*•]|\d+\.)?\s*\[[^\]]+\]\([^)]+\)\s*", re.I)  # a list of links after a web search
 FIRST_CLAUSE_CHARS = 25  # shorter pieces than this sound choppy
 _BACKCHANNELS = {"mhm", "mm", "mmhmm", "uhhuh", "yeah", "yep", "ok", "okay", "right", "sure", "gotcha", "i see"}
 
@@ -36,7 +37,10 @@ class SentenceSplitter:
 def speakable(text: str) -> str:
     """Remove the [wait] marker and any markdown that slipped through."""
     text = text.replace("[wait]", "")
+    if _SOURCE.fullmatch(text):
+        return ""  # still on screen
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"https?://\S+", "", text)
     text = re.sub(r"[*`#>]+", "", text).replace("_", " ")
     text = re.sub(r"\s+", " ", text).strip()
     return text if re.search(r"\w", text) else ""

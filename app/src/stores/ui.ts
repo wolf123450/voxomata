@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { load, save } from '@/utils/storage'
 
 export type ThemePref = 'dark' | 'light' | 'system'
 export type MenuItem =
@@ -7,29 +8,13 @@ export type MenuItem =
   | { type: 'separator' }
   | { type: 'disabled'; label: string }
 
-const PREFIX = 'claudevoice_'
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(PREFIX + key)
-    return raw === null ? fallback : (JSON.parse(raw) as T)
-  } catch {
-    return fallback
-  }
-}
-function save(key: string, value: unknown) {
-  try {
-    localStorage.setItem(PREFIX + key, JSON.stringify(value))
-  } catch {
-    /* storage may be unavailable */
-  }
-}
-
 export const useUIStore = defineStore('ui', () => {
   const themePref = ref<ThemePref>(load<ThemePref>('theme', 'dark'))
   const systemDark = ref(true)
   const sidebarOpen = ref<boolean>(load('sidebar', true))
   const agentsOpen = ref<boolean>(load('agents', true))
+  const sideTab = ref<string>(load<string>('side_tab', 'agents') === 'updates' ? 'updates' : 'agents')
+  watch(sideTab, (v) => save('side_tab', v))
   const view = ref<'main' | 'settings'>('main')
   const helpOpen = ref(false)
 
@@ -101,7 +86,7 @@ export const useUIStore = defineStore('ui', () => {
   }
 
   return {
-    themePref, theme, sidebarOpen, agentsOpen, view, helpOpen,
+    themePref, theme, sidebarOpen, agentsOpen, sideTab, view, helpOpen,
     initTheme, setTheme, cycleTheme, toggleSidebar, toggleAgents, showSettings, toggleSettings,
     notification, notify, hideNotification, menu, showContextMenu, hideContextMenu,
   }

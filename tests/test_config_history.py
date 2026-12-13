@@ -58,14 +58,22 @@ def test_call_ids_cannot_leave_the_folder(tmp_path, bad):
 
 def test_models_show_exact_versions():
     fields = {f["key"]: f for g in Config().describe() for f in g["fields"]}
-    for key in ("model", "agent_model"):
-        labels = [o["label"] for o in fields[key]["options"]]
+    assert fields["session_model"]["options"][0]["value"] is None  # the user's own Claude setting
+    for key in ("model", "session_model"):
+        labels = [o["label"] for o in fields[key]["options"] if o["value"]]
         assert all(any(c.isdigit() for c in label) for label in labels), labels
         assert fields[key]["value"] in [o["value"] for o in fields[key]["options"]]
 
 
 def test_old_family_names_become_the_version_they_ran(tmp_path):
     path = tmp_path / "c.json"
-    path.write_text(json.dumps({"model": "opus", "agent_model": "haiku"}), encoding="utf-8")
+    path.write_text(json.dumps({"model": "opus"}), encoding="utf-8")
+    assert Config.load(path).model == "claude-opus-5-5"
+
+
+def test_settings_that_no_longer_exist_do_not_stop_the_app(tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"approve_by_voice": True, "project_rules": [], "agent_model": "sonnet", "volume": 0.5}),
+                    encoding="utf-8")
     config = Config.load(path)
-    assert (config.model, config.agent_model) == ("claude-opus-5-5", "claude-haiku-4-5")
+    assert (config.volume, config.session_model) == (0.5, None)

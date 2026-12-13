@@ -11,8 +11,8 @@ from mcp.client.stdio import stdio_client  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"get_status", "list_projects", "project_details", "agent_details", "list_files", "read_file",
-            "search_files", "find_files", "read_reply", "propose_agent", "propose_message"}
-PROPOSALS = {"propose_agent", "propose_message"}
+            "search_files", "find_files", "read_reply", "start_session", "send_to_session", "open_in_desktop"}
+ACTIONS = {"start_session", "send_to_session", "open_in_desktop"}
 
 
 def run_session(box, calls):
@@ -58,16 +58,15 @@ def test_round_trip(box):
         out["elsewhere"] = text(await s.call_tool("read_file", {"path": str(box.base / "config.json")}))
         out["fullenv"] = text(await s.call_tool("read_file", {"path": str(box.roots / "ship-building" / ".env")}))
         out["bad"] = text(await s.call_tool("project_details", {"project": "zebra"}))
-        out["propose"] = text(await s.call_tool("propose_agent", {"project": "read her OCR", "task": "Summarize it"}))
+        out["start"] = text(await s.call_tool("start_session", {"project": "read her OCR", "task": "Summarize it", "name": "OCR summary"}))
         return out
 
     out = run_session(box, calls)
     names = {t.name for t in out["tools"].tools}
     assert names == EXPECTED
-    assert not any(w in n for n in names - PROPOSALS for w in ("start", "approve", "stop", "launch", "message", "send"))
     for t in out["tools"].tools:
         assert t.description
-        if t.name not in PROPOSALS:
+        if t.name not in ACTIONS:
             assert t.annotations and t.annotations.readOnlyHint is True
     assert "Blocked" in out["status"] and "permission to run a command" in out["status"] and "1 active" in out["status"]
     assert "ship-building" in out["list"] and "ReaderOCR" in out["list"]
@@ -81,13 +80,11 @@ def test_round_trip(box):
     assert "not inside one of your projects" in out["elsewhere"] and "private" in out["fullenv"]
     assert "a.txt:1" in out["search"]
     assert "do not know" in out["bad"]
-    assert "ReaderOCR" in out["propose"] and "approve" in out["propose"]
-    from bridge import agents
-    pending = agents.pending()
-    assert pending and pending["project"] == "ReaderOCR" and box.calls() == []  # proposing never starts anything
+    assert "Started in ReaderOCR" in out["start"] and "7c5dcf5d" in out["start"]
+    assert box.calls()[0]["argv"][-1].endswith("Summarize it")
 
 
-def test_propose_left_out_when_agents_off(box):
+def test_actions_left_out_when_turned_off(box):
     box.project("alpha", "a.txt")
     box.set_config(allow_agents=False, allow_messages=False)
 
@@ -95,7 +92,7 @@ def test_propose_left_out_when_agents_off(box):
         return {t.name for t in (await s.list_tools()).tools}
 
     names = run_session(box, calls)
-    assert names == EXPECTED - PROPOSALS
+    assert names == EXPECTED - ACTIONS
 
 
 def test_config_reloaded_on_each_call(box):
