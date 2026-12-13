@@ -1,0 +1,10 @@
+.venv/
+models/
+logs/
+data/
+__pycache__/
+.pytest_cache/
+server.log
+voice_config.json
+*.part
+.claude/

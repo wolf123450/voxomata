@@ -1,0 +1,31 @@
+[project]
+name = "voice-bridge"
+version = "0.1.0"
+description = "Hands-free local voice conversation with Claude, through the Claude Code CLI"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "kokoro-onnx>=0.6.1",
+    "mcp>=1.29,<2",
+    "numpy>=2.0.2",
+    "onnxruntime-gpu==1.22.0", # built for CUDA 12, like the libraries below
+    "sounddevice>=0.5.6",
+    "transformers>=4.50", # only WhisperFeatureExtractor, for the end-of-turn model
+    "nvidia-cublas-cu12<12.9.3; sys_platform == 'win32'",
+    "nvidia-cudnn-cu12>=9,<9.10; sys_platform == 'win32'",
+    "nvidia-cufft-cu12<12; sys_platform == 'win32'",
+    "nvidia-cuda-runtime-cu12; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+# onnxruntime and onnxruntime-gpu install the same module, so keep only the GPU one.
+override-dependencies = ["onnxruntime; sys_platform == 'never'"]
+environments = ["sys_platform == 'win32'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

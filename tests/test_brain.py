@@ -1,0 +1,91 @@
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from voice.brain import Brain, claude_command
+from voice.config import Config
+
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_claude.py"))]
+
+
+class Log:
+    def __init__(self):
+        self.text, self.done, self.errors, self.tools = {}, [], [], []
+        self.brain = Brain(Config(), self, FAKE)
+
+    def on_done(self, turn):
+        self.done.append(turn)
+
+    def on_error(self, turn, message):
+        self.errors.append((turn, message))
+
+    def on_tool(self, turn, tool_id, name):
+        self.tools.append((turn, tool_id, name))
+
+    def on_tool_result(self, turn, tool_id, failed):
+        self.tools.append((turn, tool_id, failed))
+
+    def on_text(self, turn, delta):
+        self.text[turn] = self.text.get(turn, "") + delta
+
+
+@pytest.fixture
+def run():
+    r = Log()
+    yield r
+    r.brain.close()
+
+
+def wait(condition, timeout=5):
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.005)
+
+
+def test_reply_is_streamed(run):
+    run.brain.ask("hi", 1)
+    wait(lambda: run.done == [1])
+    assert run.text == {1: "echo hi"}
+
+
+def test_warm_up_is_hidden(run):
+    run.brain.warm_up()
+    run.brain.ask("hi", 1)
+    wait(lambda: 1 in run.done)
+    assert run.text == {1: "echo hi"}
+
+
+def test_new_turn_cancels_the_old_reply(run):
+    run.brain.ask("slow", 1)
+    wait(lambda: run.text.get(1))
+    started = time.monotonic()
+    run.brain.ask("new", 2)
+    wait(lambda: run.done == [2])
+    assert time.monotonic() - started < 1.5  # the slow reply needs over 2 s
+    assert run.text[2] == "echo new" and run.errors == []
+
+
+def test_crash_is_reported_and_the_next_turn_recovers(run):
+    run.brain.ask("crash", 1)
+    wait(lambda: run.errors)
+    assert run.errors[0][0] == 1
+    run.brain.ask("hi", 2)
+    wait(lambda: run.done == [2])
+
+
+def test_tool_use_is_reported(run):
+    run.brain.ask("tool", 1)
+    wait(lambda: run.done == [1])
+    assert run.tools == [(1, "t1", "mcp__bridge__get_status"), (1, "t1", False)]
+
+
+def test_the_real_command_allows_only_our_tools_and_no_permission_bypass():
+    command = claude_command(Config())
+    assert command[command.index("--tools") + 1] == ""
+    assert command[command.index("--allowedTools") + 1] == "mcp__bridge,mcp__app"
+    assert command[command.index("--permission-mode") + 1] == "dontAsk"
+    assert "--strict-mcp-config" in command
+    assert not any("skip-permissions" in part for part in command)
