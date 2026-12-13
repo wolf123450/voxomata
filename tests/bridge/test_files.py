@@ -207,10 +207,47 @@ def test_search_skips_node_modules(box, monkeypatch):
     monkeypatch.setenv("BRIDGE_NO_RG", "1")
     f = box.project("nm", "node_modules/x/a.js", "b.js")
     p = projects.resolve(load_config(), "nm", [])
-    out = files.search(load_config(), p, "content of")
+    out = files.search(load_config(), p, "content of").split("\n", 2)[2]  # the folder name is in the heading
     assert "b.js" in out and "node_modules" not in out
 
 
 def test_search_path_escape_refused(proj):
     with pytest.raises(BridgeError):
         files.search(load_config(), proj, "x", "..")
+
+
+@pytest.mark.parametrize("query", ["FireRound8", "fire round 8", "FireRound8.html", "round 8 fire", "fire-round8*.html",
+                                   "ship-building/*.html", "fire-round8-2739.html"])
+def test_find_by_spoken_name(box, query):
+    box.project("Artifacts", "ship-building/fire-round8-2739.html", "ship-building/fire-round7-2739.css", "readme.md")
+    box.project("other", "round.txt")
+    config = load_config()
+    out = files.find(config, projects.list_projects(config, []), query)
+    assert "fire-round8-2739.html" in out and "round7" not in out and "readme" not in out
+    assert str(box.roots / "Artifacts") in out or "~" in out  # a full path
+
+
+def test_find_never_shows_private_hidden_or_skipped(proj, box):
+    box.project("alpha", "node_modules/readme.txt")
+    config = load_config()
+    where = projects.list_projects(config, [])
+    for name in (".env", "server.key", "credentials", "x.txt", "*"):
+        try:
+            out = files.find(config, where, name)
+        except BridgeError:
+            continue
+        assert ".env" not in out and "server.key" not in out and "credentials.json" not in out and "vault" not in out
+    assert "node_modules" not in files.find(config, where, "readme")
+
+
+def test_home_folder_is_not_named(box, monkeypatch):
+    from bridge import common
+    monkeypatch.setattr(common.Path, "home", classmethod(lambda cls: box.base))
+    folder = box.project("alpha", "a.txt")
+    assert common.shown_path(folder) == "~" + os.sep + os.path.join("projects", "alpha")
+
+
+def test_search_wildcard(proj):
+    config = load_config()
+    assert "main.py" in files.search(config, proj, "content*main")
+    assert "No matches" in files.search(config, proj, "main*content")

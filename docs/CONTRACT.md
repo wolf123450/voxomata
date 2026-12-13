@@ -33,8 +33,9 @@ Every object has `type`. Ignore unknown types and fields.
 **Agent:** `{id, name, project, folder, kind, status, started_at}`. `kind`: `interactive`, `background`.
 `status`: `busy`, `idle`, `blocked`, `unknown`, and `done` or `failed` for agents this app started in the last day.
 
-**Proposal:** `{id, project, folder, task, can_edit, allowed_tools, state, error, agent_id, created_at}`.
-`state`: `pending`, `starting`, `started`, `rejected`, `replaced`, `failed`.
+**Proposal:** `{id, kind, target, project, folder, task, can_edit, allowed_tools, state, error, agent_id, created_at}`.
+`state`: `pending`, `starting`, `started`, `rejected`, `replaced`, `failed`. `kind`: `agent`, or `message`: `task` is then
+the text for the open session named `target`, and `started` means it is in that session's inbox.
 
 Times are ISO 8601 with offset.
 
@@ -80,5 +81,5 @@ agents.launch(config, proposal_id) -> dict           # starts it, returns the up
 Proposals are files in `data/proposals/`, because the MCP server is a separate process. A new proposal
 marks an earlier pending one `replaced`.
 
-**Claude has no tool that starts an agent.** It can only propose. The engine launches after the user
-says a clear yes or clicks Approve.
+**Claude has no tool that starts an agent or sends a message.** It can only propose. The engine acts after the user
+says a clear yes or clicks Approve. It reads a message aloud in full first.

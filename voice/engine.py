@@ -27,19 +27,21 @@ TOOL_LABELS = {
     "get_status": "Checking your agents", "list_projects": "Looking through your projects",
     "project_details": "Looking at a project", "agent_details": "Checking on an agent",
     "list_files": "Looking through files", "read_file": "Reading a file", "search_files": "Searching files",
-    "propose_agent": "Preparing an agent", "get_call_settings": "Checking the voice settings",
+    "propose_agent": "Preparing an agent", "propose_message": "Preparing a message",
+    "find_files": "Finding files", "get_call_settings": "Checking the voice settings",
     "change_call_settings": "Changing the voice settings",
 }
 
 
 class Approvals:
-    """The only way to start an agent.
+    """The only way to start an agent or message a session.
 
     A spoken yes counts only as the direct answer to the proposal: it must be the next thing the user says
     after hearing it. Anything else leaves it waiting for the Approve button.
     """
 
-    def __init__(self, config: Config, emit) -> None:
+    def __init__(self, config: Config, emit, say=lambda text: None) -> None:
+        self._say = say
         self._config = config
         self._emit = emit
         self._asked: str | None = None    # proposal just read out, waiting for an answer
@@ -67,6 +69,9 @@ class Approvals:
         if not (proposal := agents.pending()):
             return None
         self._asked = proposal["id"]
+        if proposal.get("kind") == "message":  # all of it, because its wording may come from text Claude has read
+            ask = "Send it?" if self._config.approve_by_voice else "Press Send if you want it."
+            return f"For {proposal['target']}, in {proposal['project']}. The message is: {proposal['task']} — {ask}"
         rights = "and it can make changes" if proposal["can_edit"] else "read-only"
         ask = "Go ahead?" if self._config.approve_by_voice else "Press Approve if you want it."
         return f"That's in {proposal['project']}, {rights}. {ask}"
@@ -77,15 +82,27 @@ class Approvals:
         proposal = agents.pending()
         if not asked or not proposal or proposal["id"] != asked:
             return None
+        message = proposal.get("kind") == "message"
         if is_clear_no(text):
             self.reject(asked)
+            if message:
+                return "The user turned down the message. It was not sent."
             return "The user turned down the proposed agent. It was not started."
         if self._config.approve_by_voice and heard_all and is_clear_yes(text):
+            if message:
+                self._say("Sending it.")  # takes a few seconds
             result = self.approve(asked)
+            if message and result["state"] == "started":
+                return (f"The user approved, and the app put the message in the inbox of {result['target']}. "
+                        "You do not know yet if it was read or acted on; agent_details can show that later.")
+            if message:
+                return f"The user approved, but there was a problem: {result['error']}"
             if result["state"] == "started":
                 return (f"The user approved, and the app started the agent in {result['project']}. "
                         f"Its id is {result['agent_id']}, for agent_details.")
             return f"The user approved, but the agent could not be started: {result['error']}"
+        if message:
+            return "The message was not sent. If the user still wants it, propose it again."
         return "The proposed agent was not started. If the user still wants it, propose it again."
 
     def approve(self, proposal_id: str) -> dict:
@@ -107,7 +124,7 @@ class Engine(Hooks):
     def __init__(self, send) -> None:
         self._send_line = send
         self.config = Config.load()
-        self.approvals = Approvals(self.config, self.emit)
+        self.approvals = Approvals(self.config, self.emit, self._say)
         self.call: history.Call | None = None
         self.conversation: Conversation | None = None
         self._streams: list = []
@@ -184,6 +201,10 @@ class Engine(Hooks):
 
     # --- hooks from the conversation ---
 
+    def _say(self, text: str) -> None:
+        if conversation := self.conversation:
+            conversation.say(text)
+
     def message(self, message: dict) -> None:
         if call := self.call:
             message["call_id"] = call.id
@@ -193,7 +214,7 @@ class Engine(Hooks):
     def activity(self, tool_id: str, name: str, state: str) -> None:
         tool = name.rsplit("__", 1)[-1]
         self.emit("activity", id=tool_id, label=TOOL_LABELS.get(tool, "Looking something up"), state=state)
-        if tool == "propose_agent" and state == "done":
+        if tool in ("propose_agent", "propose_message") and state == "done":
             self.approvals.proposed()
         elif tool == "change_call_settings" and state == "done":
             self.config.update(asdict(Config.load()))  # before the next sentence is spoken

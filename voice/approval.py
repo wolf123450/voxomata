@@ -2,9 +2,9 @@
 import re
 
 _YES = ("yes", "yeah", "yep", "yup", "sure", "approved", "definitely", "absolutely",
-        "go ahead", "do it", "start it", "go for it", "please do")
+        "go ahead", "do it", "start it", "send it", "go for it", "please do")
 _PADDING = set("please that thats sounds looks good great perfect thanks thank you claude it the agent go ahead for do "
-               "start okay ok alright lets now um uh oh and".split())
+               "start send okay ok alright lets now um uh oh and".split())
 _NO = {"no", "nope", "nah", "cancel", "dont", "stop", "never", "reject", "forget"}
 
 

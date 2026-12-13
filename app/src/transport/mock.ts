@@ -10,9 +10,10 @@ const MIN = 60_000
 
 function buildSettings(): SettingGroup[] {
   const model = [
-    { value: 'haiku', label: 'Haiku' },
-    { value: 'sonnet', label: 'Sonnet' },
-    { value: 'opus', label: 'Opus' },
+    { value: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+    { value: 'claude-sonnet-5', label: 'Sonnet 5.0' },
+    { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+    { value: 'claude-opus-5-5', label: 'Opus 5.5' },
   ]
   return [
     {
@@ -43,7 +44,7 @@ function buildSettings(): SettingGroup[] {
     },
     {
       id: 'claude', label: 'Claude', fields: [
-        { key: 'model', label: 'Model for the conversation', type: 'choice', help: '', value: 'sonnet', default: 'sonnet', applies: 'next_call', options: model },
+        { key: 'model', label: 'Model for the conversation', type: 'choice', help: '', value: 'claude-sonnet-5-5', default: 'claude-sonnet-5-5', applies: 'next_call', options: model },
         { key: 'instructions', label: 'Extra instructions', type: 'text', multiline: true, help: 'Anything Claude should always know or do in calls.', value: '', default: '', applies: 'next_call' },
       ],
     },

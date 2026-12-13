@@ -11,7 +11,8 @@ from mcp.client.stdio import stdio_client  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"get_status", "list_projects", "project_details", "agent_details", "list_files", "read_file",
-            "search_files", "propose_agent"}
+            "search_files", "find_files", "propose_agent", "propose_message"}
+PROPOSALS = {"propose_agent", "propose_message"}
 
 
 def run_session(box, calls):
@@ -51,6 +52,11 @@ def test_round_trip(box):
         out["env"] = text(await s.call_tool("read_file", {"project": "ship building", "path": ".env"}))
         out["escape"] = text(await s.call_tool("read_file", {"project": "ship building", "path": "..\\ReaderOCR\\a.txt"}))
         out["search"] = text(await s.call_tool("search_files", {"project": "readerocr", "query": "content"}))
+        out["find"] = text(await s.call_tool("find_files", {"name": "read me"}))
+        full = str(box.roots / "ship-building" / "readme.txt")
+        out["full"] = text(await s.call_tool("read_file", {"path": full}))
+        out["elsewhere"] = text(await s.call_tool("read_file", {"path": str(box.base / "config.json")}))
+        out["fullenv"] = text(await s.call_tool("read_file", {"path": str(box.roots / "ship-building" / ".env")}))
         out["bad"] = text(await s.call_tool("project_details", {"project": "zebra"}))
         out["propose"] = text(await s.call_tool("propose_agent", {"project": "read her OCR", "task": "Summarize it"}))
         return out
@@ -58,10 +64,10 @@ def test_round_trip(box):
     out = run_session(box, calls)
     names = {t.name for t in out["tools"].tools}
     assert names == EXPECTED
-    assert not any(w in n for n in names for w in ("start", "approve", "stop", "launch", "message", "send"))
+    assert not any(w in n for n in names - PROPOSALS for w in ("start", "approve", "stop", "launch", "message", "send"))
     for t in out["tools"].tools:
         assert t.description
-        if t.name != "propose_agent":
+        if t.name not in PROPOSALS:
             assert t.annotations and t.annotations.readOnlyHint is True
     assert "Blocked" in out["status"] and "permission to run a command" in out["status"] and "1 active" in out["status"]
     assert "ship-building" in out["list"] and "ReaderOCR" in out["list"]
@@ -71,6 +77,8 @@ def test_round_trip(box):
     assert "content of readme.txt" in out["read"] and "Untrusted" in out["read"]
     assert "private" in out["env"] and "content of" not in out["env"]
     assert "outside" in out["escape"]
+    assert "readme.txt" in out["find"] and "content of readme.txt" in out["full"]
+    assert "not inside one of your projects" in out["elsewhere"] and "private" in out["fullenv"]
     assert "a.txt:1" in out["search"]
     assert "do not know" in out["bad"]
     assert "ReaderOCR" in out["propose"] and "approve" in out["propose"]
@@ -81,13 +89,13 @@ def test_round_trip(box):
 
 def test_propose_left_out_when_agents_off(box):
     box.project("alpha", "a.txt")
-    box.set_config(allow_agents=False)
+    box.set_config(allow_agents=False, allow_messages=False)
 
     async def calls(s):
         return {t.name for t in (await s.list_tools()).tools}
 
     names = run_session(box, calls)
-    assert names == EXPECTED - {"propose_agent"}
+    assert names == EXPECTED - PROPOSALS
 
 
 def test_config_reloaded_on_each_call(box):

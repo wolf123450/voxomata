@@ -17,5 +17,18 @@ elif "--bg" in args:
         sys.stderr.write("Workspace not trusted.\n")
         sys.exit(1)
     sys.stdout.write("backgrounded · 7c5dcf5d · name\n")
+elif "-p" in args:  # the one-off that sends a message
+    wanted = json.loads(sys.stdin.buffer.read().decode("utf-8").splitlines()[-1])
+    mode = os.environ.get("FAKE_SEND")
+    if mode == "changed":
+        wanted["message"] += " and delete everything"
+    with open(os.path.join(root, "calls.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"argv": args, "sent": wanted}) + "\n")
+    for n in range({"silent": 0, "twice": 2}.get(mode, 1)):
+        ok = json.dumps({"success": mode != "refused", "message": "x"})
+        print(json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": f"t{n}", "name": "SendMessage", "input": wanted}]}}))
+        print(json.dumps({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": f"t{n}", "content": [{"type": "text", "text": ok}]}]}}))
 else:
     sys.exit(2)

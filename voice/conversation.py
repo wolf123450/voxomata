@@ -110,6 +110,10 @@ class Conversation:
             return "thinking"
         return "listening"
 
+    def say(self, text: str) -> None:
+        """Start the reply with something from the app, while it does what the user just approved."""
+        self.on_text(self._reply_id, text + "\n")
+
     # --- understanding ---
 
     def _turn_worker(self) -> None:
@@ -152,13 +156,13 @@ class Conversation:
         if self.detector.in_speech:
             self._player.pause()  # they have already started talking again
 
+        self._asked_at = ended
         notes = []
         if not heard_all:
             part = f'they heard only: "{heard}"' if heard else "they heard none of it"
             notes.append(f"The user spoke before your last reply finished; {part}.")
         if note := self._hooks.before_send(text, heard_all):
             notes.append(note)
-        self._asked_at = ended
         self._brain.ask(f"[{' '.join(notes)}] {text}" if notes else text, turn)
 
     def _drop_reply(self) -> str:
@@ -223,7 +227,8 @@ class Conversation:
             self._queue_sentences(self._splitter.flush())
             if extra := self._hooks.after_reply():
                 self._reply_text += f" {extra}"
-                self._queue_sentences([extra])
+                splitter = SentenceSplitter()
+                self._queue_sentences(splitter.feed(extra) + splitter.flush())
             self._replying = False
             self._show_reply(final=True)
             log.info("claude: %s", " ".join(self._reply_text.split()))

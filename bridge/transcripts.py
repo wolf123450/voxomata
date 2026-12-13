@@ -183,3 +183,115 @@ def digest(path: Path | None, private: list[str]) -> dict:
     except Exception:
         pass
     return out
+
+
+_WINDOWS = (262_144, 3_000_000, 16_000_000)  # big tool results and log records can push the last turn far back
+
+
+def _text(blocks: list[dict]) -> str:
+    return " ".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text").strip()
+
+
+def _clip_end(text: str, n: int) -> str:
+    """Keep the end, because that is where a question is."""
+    text = " ".join(text.split())
+    return text if len(text) <= n else "…" + text[-(n - 1):].lstrip()
+
+
+def _mentions_private(text: str, private: list[str]) -> bool:
+    words = re.split(r"[\s\"'`;|&<>()=,:]+", text)
+    return any(is_private(part, private) for w in words for part in re.split(r"[\\/]", w) if part)
+
+
+def _step(block: dict, private: list[str], full: bool = False) -> str:
+    """One tool call in words. `full` adds the command or address, for a permission prompt."""
+    hint = _tool_hint(block, private)
+    args = block.get("input") if isinstance(block.get("input"), dict) else {}
+    if any(isinstance(v, str) and _mentions_private(v, private) for v in args.values()):
+        return f"{hint} (details hidden, it mentions a private file)"
+    about = args.get("description")
+    if isinstance(about, str) and about.strip():
+        hint += f": {_clip(about, 100)}"
+    if full:
+        for name in ("command", "url", "query"):
+            if isinstance(args.get(name), str) and args[name].strip():
+                hint += f" [{name}: {_clip(args[name], 300)}]"
+                break
+    return hint
+
+
+def _questions(block: dict) -> list[dict]:
+    args = block.get("input")
+    items = args.get("questions") if isinstance(args, dict) else None
+    out = []
+    for q in items if isinstance(items, list) else []:
+        if isinstance(q, dict) and isinstance(q.get("question"), str):
+            options = q.get("options") if isinstance(q.get("options"), list) else []
+            out.append({"question": _clip(q["question"], 500), "options": [
+                _clip(o["label"], 80) + (f": {_clip(o['description'], 160)}" if isinstance(o.get("description"), str) else "")
+                for o in options if isinstance(o, dict) and isinstance(o.get("label"), str)]})
+    return out
+
+
+def waiting(path: Path | None, private: list[str], steps: int = 8) -> dict:
+    """What a session waits on, and its last steps (oldest first). Never raises.
+
+    questions: asked with options. plan: a plan to approve. tools: calls without a result, so a permission prompt
+    is for one of them. last_words: the end of its last message, if it simply stopped and wrote something.
+    """
+    out: dict = {"questions": [], "plan": None, "tools": [], "last_words": None, "recent": []}
+    if path is None:
+        return out
+    try:
+        for window in _WINDOWS:
+            answered: set[str] = set()
+            found: dict = {"questions": [], "plan": None, "tools": [], "last_words": None, "recent": []}
+            open_turn = True  # until a message from the user: anything older is no longer waiting
+            for obj in tail_lines(path, window):
+                if obj.get("isSidechain") or obj.get("type") not in ("user", "assistant"):
+                    continue
+                blocks = _blocks(obj.get("message"))
+                when = obj.get("timestamp") if isinstance(obj.get("timestamp"), str) else None
+                if obj["type"] == "user":
+                    results = {b["tool_use_id"] for b in blocks
+                               if b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str)}
+                    answered |= results
+                    if not results and not obj.get("isMeta") and _text(blocks):
+                        open_turn = False
+                    continue
+                for b in reversed(blocks):
+                    if b.get("type") == "text" and str(b.get("text", "")).strip():
+                        if open_turn and not found["recent"]:
+                            found["last_words"] = _clip_end(str(b["text"]), 700)
+                        found["recent"].append((when, "Said: " + _clip(str(b["text"]), 160)))
+                    elif b.get("type") == "tool_use":
+                        pending = open_turn and b.get("id") not in answered
+                        if pending and b.get("name") == "AskUserQuestion":
+                            found["questions"] = _questions(b) + found["questions"]
+                        elif pending and b.get("name") == "ExitPlanMode":
+                            plan = b["input"].get("plan") if isinstance(b.get("input"), dict) else None
+                            found["plan"] = _clip(plan, 700) if isinstance(plan, str) and plan.strip() else "(no text)"
+                        elif pending:
+                            found["tools"].insert(0, _step(b, private, full=True))
+                        found["recent"].append((when, _step(b, private)))
+                if len(found["recent"]) >= steps:
+                    break
+            out = found
+            if len(found["recent"]) >= steps or path.stat().st_size <= window:
+                break
+        out["recent"] = out["recent"][:steps][::-1]
+    except Exception:
+        pass
+    return out
+
+
+def job_needs(agent_id: str | None) -> str | None:
+    """What a background agent says it needs, from Claude Code's own job file. Not documented, so only a fallback."""
+    if not isinstance(agent_id, str) or not re.fullmatch(r"[0-9a-f]{8}", agent_id):
+        return None
+    try:
+        data = json.loads((claude_home() / "jobs" / agent_id / "state.json").read_text(encoding="utf-8"))
+        needs = data.get("needs")
+        return _clip(needs, 400) if data.get("state") == "blocked" and isinstance(needs, str) and needs.strip() else None
+    except (OSError, ValueError, AttributeError):
+        return None

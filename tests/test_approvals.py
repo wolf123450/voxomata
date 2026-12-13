@@ -119,3 +119,30 @@ def test_a_failed_proposal_does_not_bring_back_an_older_one(agents, gate):
     assert gate.question() is None
     gate.answer("Yes.", True)
     assert agents.launched == []
+
+
+def message(agents, gate, pid="p1"):
+    agents.propose(pid=pid)
+    agents.proposal.update(kind="message", target="Dispatcher", task="Finish the fire card first.")
+    gate.proposed()
+    return gate.question()
+
+
+def test_a_message_is_read_out_in_full_before_it_is_sent(agents, gate):
+    said = []
+    gate._say = said.append
+    question = message(agents, gate)
+    assert "Dispatcher" in question and "Finish the fire card first." in question and question.endswith("Send it?")
+    assert agents.launched == []
+    assert "inbox of Dispatcher" in gate.answer("Yes, send it.", True)
+    assert agents.launched == ["p1"] and said == ["Sending it."]
+
+
+def test_a_message_is_not_sent_without_a_clear_yes(agents, gate):
+    message(agents, gate)
+    assert "not sent" in gate.answer("Change it to say tomorrow.", True)
+    message(agents, gate, "p2")
+    assert "not sent" in gate.answer("Yes.", False)
+    message(agents, gate, "p3")
+    assert "turned down" in gate.answer("No.", True)
+    assert agents.launched == []

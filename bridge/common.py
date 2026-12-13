@@ -170,6 +170,14 @@ def check_name_safety(raw: str) -> None:
             raise BridgeError("Device names are not allowed.")
 
 
+def shown_path(path: str | os.PathLike) -> str:
+    """A full path for Claude. The home folder becomes ~, because its name identifies the user."""
+    full, home = canon(path), canon(Path.home())
+    if is_inside(key(full), key(home)):
+        return "~" + full[len(home.rstrip("\\/")):]
+    return full
+
+
 def own_data_folder() -> str:
     return key(data_dir())
 

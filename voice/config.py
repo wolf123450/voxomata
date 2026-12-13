@@ -22,6 +22,15 @@ GROUPS = {
 }
 
 
+# Exact versions, so the settings page always shows which model runs. Add new ones here.
+MODELS = [{"value": v, "label": n} for v, n in (
+    ("claude-haiku-4-5", "Haiku 4.5"), ("claude-haiku-5-5", "Haiku 5.5"),
+    ("claude-sonnet-5", "Sonnet 5.0"), ("claude-sonnet-5-5", "Sonnet 5.5"),
+    ("claude-opus-5", "Opus 5.0"), ("claude-opus-5-5", "Opus 5.5"))]
+# Older settings files hold a family name. Each becomes the version that name ran when this changed.
+OLD_MODELS = {"haiku": "claude-haiku-4-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+
+
 def setting(default: Any, group: str, label: str, kind: str, help: str = "", applies: str = "now", **extra) -> Any:
     """kind: bool, number, text, choice, list (of text) or project_rules.
 
@@ -69,8 +78,8 @@ class Config:
         {"value": v, "label": n} for v, n in (("en", "English"), ("es", "Spanish"), ("fr", "French"), ("it", "Italian"),
                                               ("pt", "Portuguese"), ("hi", "Hindi"), ("ja", "Japanese"), ("zh", "Chinese"))])
 
-    model: str = setting("sonnet", "claude", "Model for the conversation", "choice", applies="next_call", options=[
-        {"value": "haiku", "label": "Haiku"}, {"value": "sonnet", "label": "Sonnet"}, {"value": "opus", "label": "Opus"}])
+    model: str = setting(
+        "claude-sonnet-5-5", "claude", "Model for the conversation", "choice", applies="next_call", options=MODELS)
     effort: str = setting(
         "low", "claude", "Thinking effort", "choice", "Higher thinks longer before it speaks.", "next_call", options=[
             {"value": v, "label": v.capitalize()} for v in ("low", "medium", "high")])
@@ -99,13 +108,15 @@ class Config:
     allow_agents: bool = setting(
         True, "agents", "Let Claude propose new agents", "bool",
         "Nothing starts until you approve it.", "next_call")
+    allow_messages: bool = setting(
+        True, "agents", "Let Claude propose messages to open sessions", "bool",
+        "The app reads each message aloud. Nothing is sent until you approve it.", "next_call")
     approve_by_voice: bool = setting(
         True, "agents", "Approve by voice", "bool",
-        "A clear spoken yes starts the proposed agent. When off, only the Approve button does.")
+        "A clear spoken yes starts the proposed agent or sends the message. When off, only the button does.")
     refresh_seconds: int = setting(
         10, "agents", "Refresh the agents list every", "number", min=3, max=120, step=1, unit="s")
-    agent_model: str = setting("sonnet", "agents", "Model for new agents", "choice", options=[
-        {"value": "haiku", "label": "Haiku"}, {"value": "sonnet", "label": "Sonnet"}, {"value": "opus", "label": "Opus"}])
+    agent_model: str = setting("claude-sonnet-5-5", "agents", "Model for new agents", "choice", options=MODELS)
     project_rules: list[dict] = setting(
         [], "agents", "Projects where agents may make changes", "project_rules",
         "Agents are read-only everywhere else.")
@@ -115,7 +126,11 @@ class Config:
         if not path.exists():
             return cls()
         config = cls()
-        config.update(json.loads(path.read_text(encoding="utf-8")))
+        values = json.loads(path.read_text(encoding="utf-8"))
+        for key in ("model", "agent_model"):
+            if key in values:
+                values[key] = OLD_MODELS.get(values[key], values[key])
+        config.update(values)
         return config
 
     def save(self, path: Path = CONFIG_FILE) -> None:

@@ -132,7 +132,7 @@ def test_propose_replaces_pending_and_validates(box):
     p2 = propose(box, task="Another thing")
     assert agents.pending()["id"] == p2["id"]
     assert agents.get(p1["id"])["state"] == "replaced"
-    assert set(p2) == {"id", "project", "folder", "task", "can_edit", "allowed_tools", "state", "error", "agent_id", "created_at"}
+    assert set(p2) == {"id", "kind", "target", "session", "project", "folder", "task", "can_edit", "allowed_tools", "state", "error", "agent_id", "created_at"}
     assert p2["can_edit"] is False and p2["allowed_tools"] == READ_ONLY
     assert not list((box.data / "proposals").glob("*.part"))
 
@@ -185,7 +185,7 @@ def test_exact_command_read_only(box):
     argv = call["argv"]
     name = argv[argv.index("--name") + 1]
     assert name == "Voice: dangerously-skip-permissions do things"
-    assert argv[:-1] == ["--bg", "--name", name, "--model", "sonnet", "--tools", "Read,Glob,Grep",
+    assert argv[:-1] == ["--bg", "--name", name, "--model", "claude-sonnet-5-5", "--tools", "Read,Glob,Grep",
                          "--disallowedTools", *agents.deny_rules(load_config()), "--strict-mcp-config",
                          "--permission-mode", "dontAsk", "--setting-sources", "", "--restricted", "--"]
     assert argv[-1].startswith("You are a background agent") and "Task: --dangerously-skip-permissions do things" in argv[-1]
@@ -194,13 +194,13 @@ def test_exact_command_read_only(box):
 
 def test_exact_command_edit_agent(box):
     folder = box.project("alpha", "a.txt")
-    box.set_config(agent_model="haiku", project_rules=[{"folder": str(folder), "allowed_tools": ["Edit", "Bash(git status)"]}])
+    box.set_config(agent_model="claude-haiku-5-5", project_rules=[{"folder": str(folder), "allowed_tools": ["Edit", "Bash(git status)"]}])
     p = propose(box)
     assert p["can_edit"] is True and p["allowed_tools"] == ["Read", "Glob", "Grep", "Edit", "Bash(git status)"]
     agents.launch(load_config(), p["id"])
     argv = box.calls()[0]["argv"]
     name = argv[argv.index("--name") + 1]
-    assert argv[:-1] == ["--bg", "--name", name, "--model", "haiku", "--tools", "Read,Glob,Grep,Edit,Bash",
+    assert argv[:-1] == ["--bg", "--name", name, "--model", "claude-haiku-5-5", "--tools", "Read,Glob,Grep,Edit,Bash",
                          "--allowedTools", "Read", "Glob", "Grep", "Edit", "Bash(git status)",
                          "--disallowedTools", *agents.deny_rules(load_config()),
                          "--strict-mcp-config", "--permission-mode", "dontAsk", "--setting-sources", "", "--restricted", "--"]
@@ -333,3 +333,134 @@ def test_finished_agents_are_listed_only_if_this_app_started_them(box):
     box.set_agents([{**base, "id": "7c5dcf5d", "startedAt": (time.time() - 2 * 86400) * 1000}])
     agents._cache.clear()
     assert agents.list_agents(load_config()) == []
+
+
+# --- messages ---------------------------------------------------------------------------------------------------
+
+
+def ready(box, **kw):
+    box.project("alpha", "a.txt")
+    box.set_agents([raw(box, name="Dispatcher", **kw)])
+    agents._cache.clear()
+
+
+def test_message_waits_then_is_sent_once_as_written(box):
+    ready(box)
+    p = agents.propose_message(load_config(), "dispatcher", "Please  finish the fire card first.")
+    assert (p["kind"], p["target"], p["state"]) == ("message", "Dispatcher", "pending") and box.calls() == []
+    assert agents.launch(load_config(), p["id"])["state"] == "started"
+    sent = [c for c in box.calls() if "sent" in c]
+    assert len(sent) == 1 and sent[0]["sent"]["to"] == "Dispatcher"
+    assert sent[0]["sent"]["message"].endswith(": Please finish the fire card first.")
+    argv = sent[0]["argv"]
+    assert argv[argv.index("--tools") + 1] == "SendMessage" and not any("fire card" in a for a in argv)
+    with pytest.raises(BridgeError):
+        agents.launch(load_config(), p["id"])
+
+
+@pytest.mark.parametrize("mode, problem", [("changed", "not exactly"), ("refused", "not delivered"), ("silent", "not delivered"),
+                                           ("twice", "not exactly")])
+def test_message_problems_are_reported(box, monkeypatch, mode, problem):
+    ready(box)
+    p = agents.propose_message(load_config(), "dispatcher", "Hello")
+    monkeypatch.setenv("FAKE_SEND", mode)
+    done = agents.launch(load_config(), p["id"])
+    assert done["state"] == "failed" and problem in done["error"]
+
+
+def test_message_refusals(box):
+    ready(box)
+    for bad, why in (("", "What should"), ("x" * 700, "too long"), ("See [this](http://a.b)", "plain words"),
+                     ("a [wait] b", "plain words"), ("a\u200bb", "plain words")):
+        with pytest.raises(BridgeError, match=why):
+            agents.propose_message(load_config(), "dispatcher", bad)
+    box.set_agents([raw(box, name="Dispatcher"), raw(box, name="dispatcher", sessionId="bbbbbbbb-1")])
+    with pytest.raises(BridgeError, match="Two sessions"):
+        agents.propose_message(load_config(), "aaaaaaaa", "Hello")
+    ready(box, pid=None)
+    with pytest.raises(BridgeError, match="not open"):
+        agents.propose_message(load_config(), "dispatcher", "Hello")
+    ready(box)
+    box.set_config(allow_messages=False)
+    with pytest.raises(BridgeError, match="turned off"):
+        agents.propose_message(load_config(), "dispatcher", "Hello")
+
+
+def test_message_is_not_sent_if_things_changed_after_the_proposal(box):
+    ready(box)
+    for change in (lambda: box.set_agents([]), lambda: box.set_agents([raw(box, name="Other")]),
+                   lambda: box.set_config(hidden_folders=[str(box.roots / "alpha")])):
+        ready(box)
+        p = agents.propose_message(load_config(), "dispatcher", "Hello")
+        change()
+        agents._cache.clear()
+        assert agents.launch(load_config(), p["id"])["state"] == "failed"
+    assert box.calls() == []
+
+
+SID = "aaaaaaaa-1111-2222-3333-444444444444"
+
+
+def said(*blocks, **extra):
+    return {"type": "assistant", "timestamp": "2026-12-12T10:00:00Z", "message": {"content": list(blocks)}, **extra}
+
+
+def tool(ident, name, **args):
+    return {"type": "tool_use", "id": ident, "name": name, "input": args}
+
+
+def result(ident):
+    return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": ident, "content": "ok"}]}}
+
+
+def waiting(box, *rows, pad=0):
+    path = box.transcript(box.project("alpha", "a.txt"), SID, [*rows, *[{"type": "log", "x": "y" * 1000}] * pad])
+    return agents.transcripts.waiting(path, load_config().private_files)
+
+
+def lines(box, info, **raw_fields):
+    return agents.waiting_lines({"id": "abcdef12", "kind": "interactive", **raw_fields}, info)
+
+
+ASK = tool("q", "AskUserQuestion", questions=[
+    {"question": "Which leg?", "options": [{"label": "Straight", "description": "Looks strong"}, {"label": "Bent"}]},
+    {"question": "Ship it?", "options": "junk"}])
+
+
+def test_waiting_finds_the_open_question_behind_a_lot_of_log_data(box):
+    info = waiting(box, {"type": "user", "message": {"content": "go"}}, said(tool("a", "Read", file_path="x.png")),
+                   result("a"), said(ASK), pad=400)
+    assert lines(box, info) == ["Question 1 of 2: Which leg?", "  Option: Straight: Looks strong", "  Option: Bent",
+                                "Question 2 of 2: Ship it?"]
+    assert [what for _, what in info["recent"]] == ["Read x.png", "AskUserQuestion"]
+
+
+def test_answered_or_abandoned_questions_are_not_waiting(box):
+    assert not waiting(box, said(ASK), result("q"))["questions"]
+    assert not waiting(box, said(ASK), {"type": "user", "message": {"content": "never mind"}})["questions"]
+    assert not waiting(box, said(ASK, isSidechain=True))["questions"]
+
+
+def test_waiting_shows_permission_plan_and_last_words(box):
+    info = waiting(box, said(tool("b", "Bash", command="npm publish", description="Publish it")))
+    assert lines(box, info) == ["Probably waiting for permission for: Bash: Publish it [command: npm publish]"]
+    info = waiting(box, said(tool("p", "ExitPlanMode", plan="Step one")))
+    assert lines(box, info) == ["It wants approval for this plan: Step one"]
+    info = waiting(box, said({"type": "text", "text": "x" * 900 + " Shall I go on?"}))
+    assert lines(box, info)[0].endswith("Shall I go on?")
+
+
+def test_waiting_hides_commands_about_private_files(box):
+    info = waiting(box, said(tool("b", "Bash", command="cat config/.env | grep KEY", description="Read .env")))
+    shown = str(lines(box, info)) + str(info["recent"])
+    assert "private file" in shown and ".env" not in shown and "KEY" not in shown
+
+
+def test_background_agent_falls_back_to_its_job_file(box):
+    empty = agents.transcripts.waiting(None, [])
+    assert "could not find" in lines(box, empty, kind="background")[0]
+    job = box.home / "jobs" / "abcdef12"
+    job.mkdir(parents=True)
+    (job / "state.json").write_text(json.dumps({"state": "blocked", "needs": "which file?"}), encoding="utf-8")
+    assert lines(box, empty, kind="background") == ["It needs: which file?"]
+    assert agents.transcripts.job_needs("..\\evil") is None

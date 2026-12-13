@@ -241,7 +241,7 @@ def test_the_app_can_add_a_sentence_and_a_note(rig):
     rig.note = "The user approved."
     rig.say("hello")
     assert rig.brain.asked[-1][0] == "[The user approved.] hello"
-    reply(rig, "It will look for slow tests.", 2)
+    reply(rig, "It will look for slow tests.", 3)
     assert rig.messages[-1][1].endswith("Go ahead?")
 
 

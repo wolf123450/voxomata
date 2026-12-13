@@ -4,22 +4,26 @@
       <AppIcon :path="mdiRobotOutline" :size="20" class="head-icon" />
       <div class="head-text">
         <h2 id="proposal-title">
-          <template v-if="p.state === 'pending'">Claude wants to start an agent</template>
+          <template v-if="msg && p.state === 'pending'">Send this message to {{ p.target }}?</template>
+          <template v-else-if="msg && p.state === 'starting'">Sending the message</template>
+          <template v-else-if="msg && p.state === 'started'">Message sent to {{ p.target }}</template>
+          <template v-else-if="msg">The message had a problem</template>
+          <template v-else-if="p.state === 'pending'">Claude wants to start an agent</template>
           <template v-else-if="p.state === 'starting'">Starting the agent</template>
           <template v-else-if="p.state === 'started'">Agent started</template>
           <template v-else>The agent did not start</template>
         </h2>
         <p class="where"><strong>{{ p.project }}</strong> <code class="folder">{{ p.folder }}</code></p>
       </div>
-      <span class="badge" :class="p.can_edit ? 'badge--edit' : 'badge--read'">
+      <span v-if="!msg" class="badge" :class="p.can_edit ? 'badge--edit' : 'badge--read'">
         <AppIcon :path="p.can_edit ? mdiPencilOutline : mdiEyeOutline" :size="13" />
         {{ p.can_edit ? 'Can make changes' : 'Read-only' }}
       </span>
     </header>
 
     <div class="body">
-      <div class="sec-label">Task</div>
-      <p class="task" tabindex="0" aria-label="Full task text">{{ p.task }}</p>
+      <div class="sec-label">{{ msg ? 'Message' : 'Task' }}</div>
+      <p class="task" tabindex="0" :aria-label="msg ? 'Full message text' : 'Full task text'">{{ p.task }}</p>
       <div v-if="p.allowed_tools.length" class="tools">
         <span class="sec-label">Allowed tools</span>
         <ul>
@@ -30,17 +34,17 @@
 
     <footer class="foot">
       <template v-if="p.state === 'pending'">
-        <span class="hint">Nothing starts until you approve.</span>
+        <span class="hint">{{ msg ? 'Nothing is sent until you approve.' : 'Nothing starts until you approve.' }}</span>
         <button type="button" class="btn-danger" :disabled="busy" @click="proposals.reject(p.id)">Reject</button>
         <button type="button" class="btn-primary" :disabled="busy" @click="proposals.approve(p.id)">
-          {{ proposals.answering[p.id] === 'approve' ? 'Sending…' : 'Approve and start' }}
+          {{ proposals.answering[p.id] === 'approve' ? 'Sending…' : msg ? 'Approve and send' : 'Approve and start' }}
         </button>
       </template>
       <template v-else-if="p.state === 'starting'">
-        <span class="starting"><span class="spinner" aria-hidden="true"></span> Opening the agent. This can take a few seconds.</span>
+        <span class="starting"><span class="spinner" aria-hidden="true"></span> {{ msg ? 'Delivering it.' : 'Opening the agent.' }} This can take a few seconds.</span>
       </template>
       <template v-else-if="p.state === 'started'">
-        <span class="ok" role="status"><AppIcon :path="mdiCheckCircleOutline" :size="16" /> Running now. You can follow it in the agents panel.</span>
+        <span class="ok" role="status"><AppIcon :path="mdiCheckCircleOutline" :size="16" /> {{ msg ? 'In its inbox. Ask Claude later what came of it.' : 'Running now. You can follow it in the agents panel.' }}</span>
         <button type="button" @click="proposals.dismiss(p.id)">Dismiss</button>
       </template>
       <template v-else>
@@ -58,6 +62,7 @@ import { useProposalsStore } from '@/stores/proposals'
 
 const proposals = useProposalsStore()
 const p = computed(() => proposals.current)
+const msg = computed(() => p.value?.kind === 'message')
 const busy = computed(() => !!(p.value && proposals.answering[p.value.id]))
 </script>
 

@@ -32,7 +32,10 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 
 - "What's going on?" gives a rundown: agents that need you first, then the ones working.
 - "What is the one in *project* doing?", "Which projects did I touch recently?"
+- "Find the fire round 8 page", "what's its full path?", "what does it say?" File names can be approximate, and every
+  project is searched if you do not name one.
 - "What does the readme in *project* say about…?"
+- "Tell the *session* to…" makes a message. See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
 - "Have an agent look into…" makes a proposal. See below.
 
@@ -51,7 +54,26 @@ Agents are read-only unless the project is listed in **Settings > Agents**. Thei
 listed there, inside that project's folder. Your own Claude Code settings, hooks, MCP servers and CLAUDE.md are
 not loaded for them. A folder that Claude has never been opened in is refused until you open it once.
 
+A project with its own git repository must be trusted itself, even if its parent folder is.
+
 Agents appear in `claude agents`. Claude is not told when one finishes, so ask.
+
+## Blocked sessions
+
+Ask "what is the Dispatcher waiting on?". Claude reads the end of that session's transcript and tells you the open
+question and its choices, the plan to approve, or the command that probably needs permission. It also sees the last
+eight steps. This is read-only: answer in that session. Commands that mention a private file are hidden.
+
+## Messaging open sessions
+
+Claude can propose a message to a session that is open now, such as a chat in the desktop app. The app reads the whole
+message aloud and sends it only after your clear yes or **Approve and send**.
+
+- The session sees a note from another Claude session, marked as approved by you. It cannot answer that session's
+  permission prompts.
+- Sessions that bypass permissions hold such notes, and the desktop app drops them after about five minutes.
+- Replies do not come back by themselves. Ask what the session is doing.
+- A closed session cannot get messages. Two open sessions with the same name cannot be told apart, so rename one.
 
 ## Privacy
 
@@ -64,7 +86,7 @@ Agents appear in `claude agents`. Claude is not told when one finishes, so ask.
 | Conversation | `claude -p` with your CLI login | Anthropic |
 
 Audio never leaves the PC. The transcribed text goes to Claude, and so does whatever Claude looks up to answer
-you: project names, agent activity and file contents.
+you: project names, file paths, agent activity and file contents. Your home folder is shown to it as `~`.
 
 **Settings > Projects** has hidden folders, which are never listed, read or spoken, and private file patterns
 such as `.env`, which neither Claude nor its agents can read.

@@ -33,6 +33,8 @@ export interface Agent {
 export type ProposalState = 'pending' | 'starting' | 'started' | 'rejected' | 'replaced' | 'failed'
 export interface Proposal {
   id: string
+  kind?: 'agent' | 'message'
+  target?: string | null
   project: string
   folder: string
   task: string

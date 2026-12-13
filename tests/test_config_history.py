@@ -54,3 +54,18 @@ def test_calls_are_saved_listed_and_deleted(tmp_path):
 def test_call_ids_cannot_leave_the_folder(tmp_path, bad):
     with pytest.raises(ValueError):
         history.load_call(bad, tmp_path)
+
+
+def test_models_show_exact_versions():
+    fields = {f["key"]: f for g in Config().describe() for f in g["fields"]}
+    for key in ("model", "agent_model"):
+        labels = [o["label"] for o in fields[key]["options"]]
+        assert all(any(c.isdigit() for c in label) for label in labels), labels
+        assert fields[key]["value"] in [o["value"] for o in fields[key]["options"]]
+
+
+def test_old_family_names_become_the_version_they_ran(tmp_path):
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"model": "opus", "agent_model": "haiku"}), encoding="utf-8")
+    config = Config.load(path)
+    assert (config.model, config.agent_model) == ("claude-opus-5-5", "claude-haiku-4-5")
