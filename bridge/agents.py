@@ -74,8 +74,11 @@ def raw_agents(fresh: bool = False) -> list[dict]:
         if hit and not fresh and time.time() - hit[0] < CACHE_SECONDS:
             return hit[1]
     cmd = [*claude_argv(), "agents", "--json", "--all"]
+    # This command starts renewing an expired sign-in but exits before it is done, which leaves a lock that keeps
+    # every Claude from signing in for minutes. The list is local, so a placeholder skips the sign-in.
+    env = {**clean_env(), "CLAUDE_CODE_OAUTH_TOKEN": "not-needed-for-listing"}
     try:
-        done = subprocess.run(cmd, capture_output=True, timeout=LIST_TIMEOUT, env=clean_env(), stdin=subprocess.DEVNULL,
+        done = subprocess.run(cmd, capture_output=True, timeout=LIST_TIMEOUT, env=env, stdin=subprocess.DEVNULL,
                               creationflags=no_window())
     except subprocess.TimeoutExpired:
         raise BridgeError("The agent list took too long.") from None

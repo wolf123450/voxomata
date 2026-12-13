@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from voice.brain import Brain, claude_command
+from voice.brain import SIGN_IN, SIGN_IN_BUSY, Brain, claude_command, explain
 from voice.config import Config
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_claude.py"))]
@@ -74,6 +74,24 @@ def test_crash_is_reported_and_the_next_turn_recovers(run):
     assert run.errors[0][0] == 1
     run.brain.ask("hi", 2)
     wait(lambda: run.done == [2])
+
+
+def test_a_new_sign_in_is_picked_up_without_a_new_call(run):
+    run.brain.ask("pid", 1)
+    wait(lambda: run.done == [1])
+    run.brain.ask("signed out", 2)
+    wait(lambda: run.errors)
+    assert run.errors == [(2, SIGN_IN)]
+    run.brain.ask("pid", 3)
+    wait(lambda: run.done == [1, 3])
+    assert run.text[1] != run.text[3]  # a new process reads the new sign-in
+
+
+def test_only_sign_in_problems_are_reworded():
+    busy = "Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh."
+    assert explain(busy) == SIGN_IN_BUSY
+    assert explain("Not logged in · Please run /login") == SIGN_IN
+    assert explain("usage limit reached") == "usage limit reached"
 
 
 def test_tool_use_is_reported(run):

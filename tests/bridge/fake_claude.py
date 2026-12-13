@@ -7,6 +7,7 @@ import time
 root = os.environ["FAKE_CLAUDE_DIR"]
 args = sys.argv[1:]
 if args[:2] == ["agents", "--json"]:
+    assert os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"), "listing must not touch the real sign-in"
     path = os.path.join(root, "agents.txt")
     sys.stdout.write(open(path, encoding="utf-8").read() if os.path.exists(path) else "[]")
 elif "--bg" in args:

@@ -54,9 +54,12 @@ Agents are read-only unless the project is listed in **Settings > Agents**. Thei
 listed there, inside that project's folder. Your own Claude Code settings, hooks, MCP servers and CLAUDE.md are
 not loaded for them. A folder that Claude has never been opened in is refused until you open it once.
 
+If the app says you need to sign in again, run `claude auth login` in a terminal and carry on talking. The voice app
+uses the sign-in of the `claude` command, which is separate from the Claude desktop app's.
+
 A project with its own git repository must be trusted itself, even if its parent folder is.
 
-Agents appear in `claude agents`. Claude is not told when one finishes, so ask.
+Agents appear in `claude agents`. The app tells you when one finishes.
 
 ## Alerts
 

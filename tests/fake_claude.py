@@ -15,6 +15,12 @@ def answer(text):
     if text == "crash":
         import os
         os._exit(3)
+    if text == "signed out":
+        emit(type="result", subtype="success", is_error=True, result="OAuth token has expired. Please run /login")
+        return
+    if text == "pid":
+        import os
+        text = str(os.getpid())
     if text == "tool":
         emit(type="stream_event", event={"type": "content_block_start", "content_block": {
             "type": "tool_use", "id": "t1", "name": "mcp__bridge__get_status"}})

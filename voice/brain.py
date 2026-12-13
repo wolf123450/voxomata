@@ -123,6 +123,20 @@ def clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE") or k == "CLAUDE_CONFIG_DIR"}
 
 
+SIGN_IN = "Claude needs you to sign in again. Run this in a terminal, then carry on here: claude auth login"
+SIGN_IN_BUSY = "Claude is still renewing its sign-in. Try again in a minute. If it keeps happening, run: claude auth login"
+
+
+def explain(error: str) -> str:
+    """What the user can do about a sign-in problem. Other errors are shown as they are."""
+    low = error.lower()
+    if "another claude code process is refreshing" in low:
+        return SIGN_IN_BUSY
+    if any(sign in low for sign in ("oauth", "/login", "not logged in", "authentication_error", "invalid authentication")):
+        return SIGN_IN
+    return error
+
+
 class Listener(Protocol):
     """Called from a reader thread. `turn` is the number given to ask(), so output of a reply that was
     cancelled can be ignored. Turn 0 is the hidden warm-up."""
@@ -140,6 +154,7 @@ class Brain:
         self._listener = listener
         self._command = command
         self._session: str | None = None
+        self._failed = False  # start afresh before the next question, for example after a new sign-in
         self._idle = threading.Event()
         self._idle.set()
         self._turn = 0
@@ -180,7 +195,7 @@ class Brain:
                 if not self._idle.wait(8 if self._turn else 40):
                     log.warning("no answer to the interrupt, restarting claude")
                     self._restart()
-            elif self._process.poll() is not None:
+            elif self._failed or self._process.poll() is not None:
                 self._restart()
             self._turn = turn
             self._cancelled = False
@@ -200,6 +215,7 @@ class Brain:
     def _restart(self) -> None:
         old = self._process
         self._process = None
+        self._failed = False
         old.kill()
         self._start()
 
@@ -222,16 +238,19 @@ class Brain:
             self._listener.on_error(self._turn, "The Claude process stopped.")
 
     def _handle(self, event: dict) -> None:
-        self._session = event.get("session_id") or self._session
         turn, kind = self._turn, event.get("type")
+        if kind == "result" and not event.get("is_error"):
+            self._session = event.get("session_id") or self._session  # one that only failed cannot be resumed
         if kind == "result":
             cancelled = self._cancelled
             self._idle.set()
             if cancelled:
                 return
             if event.get("is_error"):
-                log.error("claude error: %s", event)
-                self._listener.on_error(turn, str(event.get("result") or event.get("subtype") or "unknown error"))
+                error = str(event.get("result") or event.get("subtype") or "unknown error")
+                log.error("claude error: %s", error)
+                self._failed = True
+                self._listener.on_error(turn, explain(error))
             else:
                 self._listener.on_done(turn)
         elif not turn or event.get("parent_tool_use_id"):

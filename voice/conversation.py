@@ -14,6 +14,7 @@ from typing import Callable
 
 import numpy as np
 
+from .brain import SIGN_IN, SIGN_IN_BUSY
 from .config import Config
 from .player import Player
 from .text import SentenceSplitter, is_backchannel, speakable
@@ -286,7 +287,9 @@ class Conversation:
                 return
             self._replying = False
             self._show_reply(final=True)
-            self._queue_sentences(["Sorry, I lost the connection to Claude."])
+            self._queue_sentences([{SIGN_IN: "Claude needs you to sign in again. The steps are on screen.",
+                                    SIGN_IN_BUSY: "Claude is renewing its sign-in. Try again in a minute."}.get(
+                message, "Sorry, something went wrong with Claude. The details are on screen.")])
         self._add_message("error", message)
 
     def _show_reply(self, final: bool = False) -> None:
