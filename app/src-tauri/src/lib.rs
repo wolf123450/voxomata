@@ -24,6 +24,34 @@ async fn engine_restart(engine: State<'_, Engine>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Show the light or the dark icon for the window, to match the app's theme.
+#[tauri::command]
+fn set_window_icon(window: tauri::WebviewWindow, dark: bool) -> Result<(), String> {
+    let icon = if dark {
+        tauri::include_image!("icons/window-dark.png")
+    } else {
+        tauri::include_image!("icons/window-light.png")
+    };
+    window.set_icon(icon).map_err(|e| e.to_string())?;
+
+    // Tauri sets only the small icon. The taskbar and Alt+Tab use the big one, so share the same handle.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SendMessageW, ICON_BIG, ICON_SMALL, WM_GETICON, WM_SETICON,
+        };
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?.0 as _;
+        // SAFETY: hwnd is this app's live window, and Tauri keeps the icon handle alive while it is set.
+        unsafe {
+            let icon = SendMessageW(hwnd, WM_GETICON, ICON_SMALL as usize, 0);
+            if icon != 0 {
+                SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -41,7 +69,7 @@ pub fn run() {
             app.manage(engine);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_ready, engine_send, engine_restart])
+        .invoke_handler(tauri::generate_handler![engine_ready, engine_send, engine_restart, set_window_icon])
         .build(tauri::generate_context!())
         .expect("error while building the application");
 
