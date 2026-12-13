@@ -287,10 +287,12 @@ def start_session(project: str, task: str, name: str, app: str = "") -> str:
 
 
 @safe
-def send_to_session(agent: str, words: str) -> str:
+def send_to_session(agent: str, words: str, feedback: bool = False) -> str:
     """Send the user's words to a session, at once: an instruction, a question, or the answer to what it asked.
-    agent: its name, project or id. words: what the user said, not reworded, as long as it needs to be."""
-    r = actions.send(load_config(), agent, words)
+    agent: its name, project or id. words: what the user said, not reworded, as long as it needs to be.
+    feedback: true only for the summary of their comments that the user has just confirmed. The session then treats it as
+    observations and waits for their go-ahead."""
+    r = actions.send(load_config(), agent, words, feedback)
     return f"Sent to {r['target']} in {r['project']}. The app will tell you when it answers."
 
 

@@ -174,6 +174,21 @@ def test_a_message_to_an_open_session_is_sent_as_spoken(box):
     assert argv[argv.index("--tools") + 1] == "SendMessage" and not any("Finish" in a for a in argv)
 
 
+def test_feedback_tells_the_session_to_wait(box):
+    ready(box)
+    r = actions.send(load_config(), "dispatcher", "The title looks small.", feedback=True)
+    sent = box.calls()[0]["sent"]["message"]
+    assert r["feedback"] and r["text"] == "The title looks small."
+    assert sent == f"[{actions.TAG} {actions.FEEDBACK_TAG}]\n\nThe title looks small."
+
+
+def test_feedback_to_a_waiting_session_tells_it_to_wait(box):
+    start(box)
+    set_agents(box, listed(box, "blocked"))
+    assert actions.send(load_config(), "look around", "Too dark.", feedback=True)["via"] == "resume"
+    assert box.calls()[-1]["argv"][-1] == f"[{actions.TAG} {actions.FEEDBACK_TAG}]\n\nToo dark."
+
+
 @pytest.mark.parametrize("mode, problem", [("changed", "not exactly"), ("refused", "not delivered"), ("silent", "not delivered"),
                                            ("twice", "not exactly")])
 def test_message_problems_are_reported(box, monkeypatch, mode, problem):

@@ -36,6 +36,7 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
   project is searched if you do not name one.
 - "What does the readme in *project* say about…?"
 - "Tell the *session* to…" sends your words to it. See below.
+- "I'm looking at the new page. The title is too small…" collects your feedback until you are done. See below.
 - "Search the web for…"
 - "Look at my screen. What does this error mean?" See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
@@ -112,6 +113,15 @@ sent at once, in full, with the same line in front.
 - Sessions that bypass permissions hold such notes, and the desktop app drops them after about five minutes.
 - When the session has answered, the app tells you and Claude sums the answer up. It looks for 12 hours.
 - A closed session cannot get messages. Two open sessions with the same name cannot be told apart, so rename one.
+
+## Giving feedback
+
+When you look something over and comment on it, Claude does not send each comment. It keeps a list. Say "that's all" and it
+reads back one summary. It sends that to the session only after you confirm.
+
+The session is told that these are observations, not instructions. It says how it understands them and changes nothing until
+you tell it to go ahead. Updates shows exactly what was sent. The list lives in the call, so it is gone if the call ends
+before you send it. The transcript of the call still has your comments.
 
 ## Privacy
 

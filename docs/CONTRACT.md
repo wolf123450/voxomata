@@ -99,6 +99,10 @@ record in `data/actions/`, because the MCP server is a separate process. The eng
 | Talk to any other session, or a working one | The `SendMessage` tool, called by a one-off `claude -p`. What it sent is compared with the user's words |
 | Open in the desktop app | Stop it, then `claude --desktop --resume <session>` in a hidden console, because it needs a terminal |
 
+Feedback is the exception to "the user's words": Claude collects comments in the call and sends one summary after the user
+confirms it, with `feedback: true`. The tag then tells the session to treat it as observations and wait for a go-ahead. The
+record has `feedback: true` as well. Collecting and confirming are only instructions in `voice/brain.py`, not checks in code.
+
 Resuming a session that still runs makes Claude Code start a copy. The app stops that copy and reports the problem.
 A session that was moved to the desktop app is not listed, and cannot get messages, until the user types there.
 

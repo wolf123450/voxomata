@@ -46,9 +46,10 @@ def describe_action(record: dict) -> tuple[str, str, str]:
     if record["kind"] == "screenshot":
         return "sent", f"Looked at {record['target']}", "A picture of it was sent to Claude. This app did not keep a copy."
     where = f"{record['target']} in {record['project']}"
+    words = "feedback" if record.get("feedback") else "words"
     done, problem = {
         "start": (f"Started a session in {record['project']}", f"Could not start a session in {record['project']}"),
-        "message": (f"Sent your words to {where}", f"Your words did not reach {where}"),
+        "message": (f"Sent your {words} to {where}", f"Your {words} did not reach {where}"),
         "desktop": (f"Opened {where} in the desktop app", f"Could not open {where} in the desktop app"),
     }[record["kind"]]
     if record["state"] == "started":
