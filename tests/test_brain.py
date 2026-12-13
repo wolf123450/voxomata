@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from voice.brain import SIGN_IN, SIGN_IN_BUSY, Brain, claude_command, explain
+from voice.brain import SIGN_IN, SIGN_IN_BUSY, Brain, claude_command, explain, system_prompt
 from voice.config import Config
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_claude.py"))]
@@ -92,6 +92,11 @@ def test_only_sign_in_problems_are_reworded():
     assert explain(busy) == SIGN_IN_BUSY
     assert explain("Not logged in · Please run /login") == SIGN_IN
     assert explain("usage limit reached") == "usage limit reached"
+
+
+def test_feedback_is_collected_only_if_it_can_be_sent():
+    assert "How to handle feedback" in system_prompt(Config())
+    assert "How to handle feedback" not in system_prompt(Config(allow_messages=False))
 
 
 def test_tool_use_is_reported(run):

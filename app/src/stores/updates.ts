@@ -11,6 +11,7 @@ export const KINDS: { value: EventKind | 'all'; label: string }[] = [
   { value: 'finished', label: 'Finished' },
   { value: 'failed', label: 'Problems' },
   { value: 'sent', label: 'Done for you' },
+  { value: 'memory', label: 'Memory' },
 ]
 
 /** What the app did or noticed. The engine keeps the list until the user clears it. */

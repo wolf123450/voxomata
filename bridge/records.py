@@ -7,18 +7,17 @@ from __future__ import annotations
 import json
 import os
 import re
-import threading
-import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from voice.filelock import locked
+
 from .common import BridgeError, data_dir
 
 KEPT = 100  # of each kind
 _ID = re.compile(r"^[0-9a-f]{12}$")
-_proc_lock = threading.Lock()
 
 
 def _dir() -> Path:
@@ -29,39 +28,11 @@ def _dir() -> Path:
 
 @contextmanager
 def _locked():
-    """One writer at a time across threads and processes (the engine and the MCP server)."""
-    with _proc_lock:
-        lock = _dir() / ".lock"
-        with open(lock, "a+b") as f:
-            if lock.stat().st_size == 0:
-                f.write(b"0")
-                f.flush()
-            if os.name == "nt":
-                import msvcrt
-                for _ in range(100):
-                    f.seek(0)
-                    try:
-                        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-                        break
-                    except OSError:
-                        time.sleep(0.1)
-                else:
-                    raise BridgeError("Another change is in progress. Try again.")
-                try:
-                    yield
-                finally:
-                    f.seek(0)
-                    try:
-                        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-                    except OSError:
-                        pass
-            else:  # pragma: no cover
-                import fcntl
-                fcntl.flock(f, fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
-                    fcntl.flock(f, fcntl.LOCK_UN)
+    try:
+        with locked(_dir() / ".lock"):
+            yield
+    except TimeoutError:
+        raise BridgeError("Another change is in progress. Try again.") from None
 
 
 def _read(path: Path) -> dict | None:

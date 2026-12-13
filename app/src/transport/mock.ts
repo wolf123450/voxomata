@@ -1,7 +1,7 @@
 // A stand-in engine that runs inside the page, for `npm run dev` in a plain browser.
 // It speaks the same protocol as the real engine (docs/CONTRACT.md) with invented sample data.
 // URL options: ?scene=call | agents | loading | crash   (default: idle, with history)
-import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, Message, SettingGroup } from '@/types'
+import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, FeedbackList, Message, Note, SettingGroup } from '@/types'
 import type { Transport, TransportHandlers } from './types'
 
 const now = () => Date.now()
@@ -46,6 +46,11 @@ function buildSettings(): SettingGroup[] {
       id: 'claude', label: 'Claude', fields: [
         { key: 'model', label: 'Model for the conversation', type: 'choice', help: '', value: 'claude-sonnet-5-5', default: 'claude-sonnet-5-5', applies: 'next_call', options: model },
         { key: 'instructions', label: 'Extra instructions', type: 'text', multiline: true, help: 'Anything Claude should always know or do in calls.', value: '', default: '', applies: 'next_call' },
+      ],
+    },
+    {
+      id: 'memory', label: 'Memory', fields: [
+        { key: 'allow_memory', label: 'Remember things between calls', type: 'bool', help: 'Claude saves a note only when you ask it to. Your notes stay on this PC and go to Claude in each call. If you turn this off, the notes are kept but not used.', value: true, default: true, applies: 'next_call' },
       ],
     },
     {
@@ -119,6 +124,14 @@ export class MockTransport implements Transport {
   private calls = pastCalls()
   private agents = sampleAgents()
   private events = sampleEvents()
+  private notes: Note[] = [
+    { id: 'n1', text: 'The release of notes-sync is planned for the first week of January.', time: iso(9 * 24 * 60 * MIN) },
+    { id: 'n2', text: 'Say "the garden app" for garden-planner.', time: iso(26 * 60 * MIN) },
+    { id: 'n3', text: 'Orchard tests need the local database to run.', time: iso(40 * MIN) },
+  ]
+  private feedback: FeedbackList[] = [
+    { about: 'watering schedule page', comments: ['The red is hard to read on the dark background.', 'Move the legend to the top.', 'Not sure the second chart is needed.'], time: iso(25 * 60 * MIN) },
+  ]
   private state: 'loading' | 'off' | 'listening' | 'hearing' | 'thinking' | 'speaking' = 'off'
   private live: Message[] = []
   private callId = ''
@@ -176,6 +189,10 @@ export class MockTransport implements Transport {
     this.emit({ type: 'agents', items: this.agents, updated_at: new Date().toISOString(), error: null })
   }
 
+  private emitMemory() {
+    this.emit({ type: 'memory', notes: this.notes, feedback: this.feedback, error: this.scene === 'badmemory' ? 'The memory file cannot be read. It is memory.json in the data folder.' : null })
+  }
+
   private hello() {
     if (this.scene === 'loading') {
       this.setState('loading', 'Loading speech models')
@@ -188,6 +205,7 @@ export class MockTransport implements Transport {
       this.emitCalls()
       this.emitAgents()
       this.emit({ type: 'events', items: this.events })
+      this.emitMemory()
       if (this.scene === 'call') this.seedCall()
     })
   }
@@ -336,6 +354,22 @@ export class MockTransport implements Transport {
       case 'clear_updates':
         this.events = this.events.filter((e) => !(m.ids as string[]).includes(e.id))
         this.emit({ type: 'events', items: this.events })
+        break
+      case 'save_note':
+        if (/password is/i.test(String(m.text))) {
+          this.emit({ type: 'error', message: 'That looks like it has a password, so I did not save it.', fatal: false })
+          break
+        }
+        this.notes = [...this.notes.filter((n) => n.id !== m.id), { id: String(m.id ?? `n-${Date.now()}`), text: String(m.text), time: new Date().toISOString() }]
+        this.emitMemory()
+        break
+      case 'delete_notes':
+        this.notes = this.notes.filter((n) => !(m.ids as string[]).includes(n.id))
+        this.emitMemory()
+        break
+      case 'drop_feedback':
+        this.feedback = this.feedback.filter((f) => f.about !== m.about)
+        this.emitMemory()
         break
       case 'set': {
         const values = (m.values ?? {}) as Record<string, unknown>

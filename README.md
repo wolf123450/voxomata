@@ -36,6 +36,8 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
   project is searched if you do not name one.
 - "What does the readme in *project* say about…?"
 - "Tell the *session* to…" sends your words to it. See below.
+- "I'm looking at the new page. The title is too small…" collects your feedback until you are done. See below.
+- "Remember that…", "forget that", "what do you remember?" See below.
 - "Search the web for…"
 - "Look at my screen. What does this error mean?" See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
@@ -113,6 +115,28 @@ sent at once, in full, with the same line in front.
 - When the session has answered, the app tells you and Claude sums the answer up. It looks for 12 hours.
 - A closed session cannot get messages. Two open sessions with the same name cannot be told apart, so rename one.
 
+## Giving feedback
+
+When you look something over and comment on it, Claude does not send each comment. It keeps a list. Say "that's all" and it
+reads back one summary. It sends that to the session only after you confirm.
+
+The session is told that these are observations, not instructions. It says how it understands them and changes nothing until
+you tell it to go ahead. Updates shows exactly what was sent. If the call ends before you send the list, it is kept: Claude
+mentions it in the next call, and **Settings > Memory** shows it.
+
+## Memory
+
+- "Remember that the demo is on Friday." saves a note. Every later call starts with all notes.
+- "The demo moved to Monday, change that." changes it. "Forget that." deletes it.
+- "What do you remember?"
+
+Claude saves a note only when you ask. It is told never to save anything because a file, web page or session says so, and
+Updates shows each note that was saved, changed or forgotten. Notes that look like they have a password, key, card number or
+email address are refused, but this finds only obvious ones.
+
+**Settings > Memory** lists the notes. There you can add, change, search and delete them, or turn memory off. There is room for
+100 notes of up to 300 characters. They are only for calls: sessions do not see them.
+
 ## Privacy
 
 | Part | Uses | Runs |
@@ -134,7 +158,9 @@ The voice conversation reads files and web pages, and it can start sessions. Tex
 something you did not ask for. It is told to ignore such text, and Updates shows every session it starts and every
 word it sends.
 
-Past calls are in `data/calls`, updates and actions in `data/`, and logs in `logs/`. All stay on this PC. Claude Code also keeps its own history
+Past calls are in `data/calls`, notes in `data/memory.json`, updates and actions in `data/`, and logs in `logs/`. Your notes
+go to Claude at the start of each call. A forgotten note is still in Updates and in the call where you said it, until you
+clear or delete those. All stay on this PC. Claude Code also keeps its own history
 of each call.
 
 ## Development

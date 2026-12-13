@@ -30,6 +30,7 @@ ECHO_TAIL_SECONDS = 0.4
 QUIET_SECONDS = 4  # of silence before the app speaks up by itself, so it does not answer for the user
 WAIT = "[wait]"
 STILL_LOOKING_SECONDS = 5  # of silence during lookups
+QUICK_TOOLS = ("remember", "forget", "keep_feedback")
 FILLERS = ("Let me check.", "One moment.", "Let me have a look.")
 
 
@@ -240,7 +241,9 @@ class Conversation:
     def on_tool(self, turn: int, tool_id: str, name: str) -> None:
         with self._lock:
             if turn == self._reply_id:
-                if not self._reply_text.strip():
+                if name.rsplit("__", 1)[-1] in QUICK_TOOLS:
+                    pass  # over at once, and not a lookup
+                elif not self._reply_text.strip():
                     # Tools take seconds. Say something now instead of leaving the user in silence.
                     self.on_text(turn, FILLERS[turn % len(FILLERS)] + "\n")
                 elif (self._first_audio and not self._unspoken and not self._player.speaking

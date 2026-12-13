@@ -17,6 +17,7 @@ GROUPS = {
     "audio": "Audio devices",
     "recognition": "Speech recognition",
     "claude": "Claude",
+    "memory": "Memory",
     "projects": "Projects",
     "agents": "Agents",
     "screen": "Screen",
@@ -90,6 +91,11 @@ class Config:
     instructions: str = setting(
         "", "claude", "Extra instructions", "text", "Anything Claude should always know or do in calls.", "next_call",
         multiline=True)
+
+    allow_memory: bool = setting(
+        True, "memory", "Remember things between calls", "bool",
+        "Claude saves a note only when you ask it to. Your notes stay on this PC and go to Claude in each call. If you turn "
+        "this off, the notes are kept but not used.", "next_call")
 
     project_roots: list[str] = setting(
         ["D:\\Projects"], "projects", "Project folders", "list",

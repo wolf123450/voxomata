@@ -227,6 +227,13 @@ def test_stop_speaking_is_silent_and_keeps_listening(rig):
     assert rig.c.status == "listening" and rig.brain.cancelled == 1
 
 
+def test_saving_something_is_not_announced_as_a_lookup(rig):
+    rig.say("That title is too small")
+    turn = rig.brain.asked[-1][1]
+    rig.brain.tool(turn, "t1", "mcp__app__keep_feedback")
+    assert not [m for m in rig.messages if m[0] == "assistant"]
+
+
 def test_the_app_fills_the_silence_when_claude_goes_straight_to_a_tool(rig):
     rig.say("what is running")
     turn = rig.brain.asked[-1][1]

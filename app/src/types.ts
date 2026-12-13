@@ -16,12 +16,24 @@ export interface Message {
   title?: string
 }
 
-export type EventKind = 'sent' | 'reply' | 'blocked' | 'finished' | 'failed'
+export type EventKind = 'sent' | 'reply' | 'blocked' | 'finished' | 'failed' | 'memory'
 export interface AppEvent {
   id: string
   kind: EventKind
   title: string
   text: string
+  time: string
+}
+
+export interface Note {
+  id: string
+  text: string
+  time: string
+}
+/** Comments that were collected in a call and not sent to a session yet. */
+export interface FeedbackList {
+  about: string
+  comments: string[]
   time: string
 }
 

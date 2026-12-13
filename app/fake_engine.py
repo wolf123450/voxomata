@@ -56,6 +56,8 @@ call_id = ""
 call_no = 0
 live: list[dict] = []
 events: list[dict] = []
+notes: list[dict] = [{"id": "n1", "text": "Orchard tests need the local database to run.", "time": iso(40)}]
+feedback: list[dict] = [{"about": "watering page", "comments": ["Move the legend to the top."], "time": iso(1500)}]
 calls = {
     "c1": {"id": "c1", "started_at": iso(1500), "title": "Garden planner: unfinished work", "messages": [
         {"id": "c1-1", "call_id": "c1", "role": "user", "text": "What did I leave unfinished?", "time": iso(1500), "final": True, "interrupted": False},
@@ -84,6 +86,10 @@ def send_calls() -> None:
 
 def send_agents() -> None:
     emit({"type": "agents", "items": agents, "updated_at": iso(), "error": None})
+
+
+def send_memory() -> None:
+    emit({"type": "memory", "notes": notes, "feedback": feedback, "error": None})
 
 
 def put(role: str, text: str, final: bool = True) -> dict:
@@ -157,6 +163,7 @@ def handle(m: dict) -> None:
             send_calls()
             send_agents()
             emit({"type": "events", "items": events})
+            send_memory()
         later(0.6, ready)
     elif t == "start_call":
         call_no += 1
@@ -194,6 +201,16 @@ def handle(m: dict) -> None:
     elif t == "clear_updates":
         events[:] = [e for e in events if e["id"] not in m["ids"]]
         emit({"type": "events", "items": events})
+    elif t == "save_note":
+        notes[:] = [n for n in notes if n["id"] != m.get("id")]
+        notes.append({"id": m.get("id") or f"n{time.time()}", "text": m["text"], "time": iso()})
+        send_memory()
+    elif t == "delete_notes":
+        notes[:] = [n for n in notes if n["id"] not in m["ids"]]
+        send_memory()
+    elif t == "drop_feedback":
+        feedback[:] = [f for f in feedback if f["about"] != m["about"]]
+        send_memory()
     elif t == "set":
         try:
             config.update(m.get("values") or {})
