@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .common import BridgeError, data_dir
 
-KEPT = 100
+KEPT = 100  # of each kind
 _ID = re.compile(r"^[0-9a-f]{12}$")
 _proc_lock = threading.Lock()
 
@@ -86,13 +86,13 @@ def every() -> list[dict]:
     return out
 
 
-def new(kind: str, **fields) -> dict:
-    """kind: start, message or desktop. Its state goes from starting to started or failed."""
-    record = {"id": uuid.uuid4().hex[:12], "kind": kind, "state": "starting", "error": None, **fields,
+def new(kind: str, state: str = "starting", **fields) -> dict:
+    """kind: start, message, desktop or screenshot. Its state goes from starting to started or failed."""
+    record = {"id": uuid.uuid4().hex[:12], "kind": kind, "state": state, "error": None, **fields,
               "created_at": datetime.now().astimezone().isoformat()}
     with _locked():
         _write(record)
-        for old in every()[:-KEPT]:
+        for old in [r for r in every() if r["kind"] == kind][:-KEPT]:  # screenshots must not push out sessions
             try:
                 (_dir() / f"{old['id']}.json").unlink()
             except OSError:

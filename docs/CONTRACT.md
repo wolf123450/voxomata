@@ -3,7 +3,7 @@
 ```
 app/     Tauri 2 + Vue. The window. Starts the engine and talks to it.
 voice/   Python engine. Microphone, speech models, the Claude conversation, settings, call history.
-bridge/  Python tools Claude can use in a call: projects, files, and starting and talking to sessions.
+bridge/  Python tools Claude can use in a call: projects, files, the screen, and starting and talking to sessions.
 ```
 
 - `app/` starts `.venv\Scripts\python.exe -u -m voice.engine` in the repository root and exchanges one JSON
@@ -87,8 +87,10 @@ actions.open_in_desktop(config, agent)               # when a desktop session ha
 Three tools act at once, without asking the user: `start_session`, `send_to_session` and `open_in_desktop`. Each leaves a
 record in `data/actions/`, because the MCP server is a separate process. The engine turns every record into an Event.
 
+`take_screenshot` (`bridge/screen.py`) leaves a record too, with the window's title as `target` and no picture.
+
 **Record:** `{id, kind, state, error, project, folder, target, agent_id, session, text, created_at, ...}`. `kind`:
-`start`, `message`, `desktop`. `state`: `starting`, `started`, `failed`.
+`start`, `message`, `desktop`, `screenshot`. `state`: `starting`, `started`, `failed`.
 
 | Action | How |
 | --- | --- |

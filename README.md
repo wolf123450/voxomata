@@ -37,6 +37,7 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 - "What does the readme in *project* say about…?"
 - "Tell the *session* to…" sends your words to it. See below.
 - "Search the web for…"
+- "Look at my screen. What does this error mean?" See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
 - "Start a session in *project* and have it…" starts one. See below.
 
@@ -65,6 +66,19 @@ If the app says you need to sign in again, run `claude auth login` in a terminal
 uses the sign-in of the `claude` command, which is separate from the Claude desktop app's.
 
 A project with its own git repository must be trusted itself, even if its parent folder is.
+
+## Looking at your screen
+
+Say "look at my screen" or "what is this error?". Claude then gets a picture of the window you are using. You can also
+name a window, or ask for the whole screen or all screens. It looks only when you ask.
+
+- Only that window is in the picture, not what lies on top of it. A minimized window cannot be seen.
+- Windows on the private list in **Settings > Screen**, such as password managers, are never taken or named, and are black
+  in a picture of the whole screen. The list looks at window titles and program names. A private Chrome window looks like
+  any other, so it is not recognised.
+- The picture goes to Anthropic, with everything that is readable in it. This app keeps no copy, but Claude Code keeps
+  it in its history of the call. Updates lists each picture.
+- Some apps, such as protected video, come out black.
 
 ## Alerts
 

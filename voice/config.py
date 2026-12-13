@@ -19,6 +19,7 @@ GROUPS = {
     "claude": "Claude",
     "projects": "Projects",
     "agents": "Agents",
+    "screen": "Screen",
 }
 
 
@@ -130,6 +131,15 @@ class Config:
         "Keeps quick back-and-forth from being announced. Sessions started here are always reported.", min=0, max=1800, step=10, unit="s")
     refresh_seconds: int = setting(
         10, "agents", "Refresh the agents list every", "number", min=3, max=120, step=1, unit="s")
+
+    allow_screenshots: bool = setting(
+        True, "screen", "Let Claude look at the screen", "bool",
+        "It takes a picture when you ask it to look. The picture goes to Claude, and Updates lists each one.", "next_call")
+    private_windows: list[str] = setting(
+        ["*1password*", "*bitwarden*", "*keepass*", "*lastpass*", "*dashlane*", "*proton pass*", "*nordpass*",
+         "*authenticator*", "*password*", "credentialuibroker", "*inprivate*", "*private browsing*"],
+        "screen", "Private windows", "list",
+        "Window titles or program names Claude never sees or hears about. In a picture of the whole screen they are black.")
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Config":

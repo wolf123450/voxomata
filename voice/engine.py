@@ -36,12 +36,15 @@ TOOL_LABELS = {
     "open_in_desktop": "Opening the desktop app", "WebSearch": "Searching the web",
     "find_files": "Finding files", "read_reply": "Reading the reply", "get_call_settings": "Checking the voice settings",
     "change_call_settings": "Changing the voice settings",
+    "take_screenshot": "Looking at your screen", "list_windows": "Checking the open windows",
 }
-ACTIONS = ("start_session", "send_to_session", "open_in_desktop")
+ACTIONS = ("start_session", "send_to_session", "open_in_desktop", "take_screenshot")
 
 
 def describe_action(record: dict) -> tuple[str, str, str]:
     """Kind, title and text of the update about something the user asked for."""
+    if record["kind"] == "screenshot":
+        return "sent", f"Looked at {record['target']}", "A picture of it was sent to Claude. This app did not keep a copy."
     where = f"{record['target']} in {record['project']}"
     done, problem = {
         "start": (f"Started a session in {record['project']}", f"Could not start a session in {record['project']}"),

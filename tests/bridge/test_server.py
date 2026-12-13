@@ -11,7 +11,9 @@ from mcp.client.stdio import stdio_client  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"get_status", "list_projects", "project_details", "agent_details", "list_files", "read_file",
-            "search_files", "find_files", "read_reply", "start_session", "send_to_session", "open_in_desktop"}
+            "search_files", "find_files", "read_reply", "start_session", "send_to_session", "open_in_desktop",
+            "list_windows", "take_screenshot"}
+SCREEN = {"list_windows", "take_screenshot"}
 ACTIONS = {"start_session", "send_to_session", "open_in_desktop"}
 
 
@@ -86,13 +88,13 @@ def test_round_trip(box):
 
 def test_actions_left_out_when_turned_off(box):
     box.project("alpha", "a.txt")
-    box.set_config(allow_agents=False, allow_messages=False)
+    box.set_config(allow_agents=False, allow_messages=False, allow_screenshots=False)
 
     async def calls(s):
         return {t.name for t in (await s.list_tools()).tools}
 
     names = run_session(box, calls)
-    assert names == EXPECTED - ACTIONS
+    assert names == EXPECTED - ACTIONS - SCREEN
 
 
 def test_config_reloaded_on_each_call(box):
