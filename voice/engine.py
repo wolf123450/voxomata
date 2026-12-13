@@ -19,7 +19,7 @@ import numpy as np
 from bridge import actions, agents, projects, records
 from bridge.common import data_dir
 
-from . import history, voices
+from . import history, memory, voices
 from .alerts import Watcher, spoken_name, spoken_question
 from .config import ROOT, Config
 from .conversation import Conversation, Hooks
@@ -36,9 +36,12 @@ TOOL_LABELS = {
     "open_in_desktop": "Opening the desktop app", "WebSearch": "Searching the web",
     "find_files": "Finding files", "read_reply": "Reading the reply", "get_call_settings": "Checking the voice settings",
     "change_call_settings": "Changing the voice settings",
+    "remember": "Remembering that", "forget": "Forgetting that", "list_memory": "Looking at my notes",
+    "keep_feedback": "Noting your feedback",
     "take_screenshot": "Looking at your screen", "list_windows": "Checking the open windows",
 }
 ACTIONS = ("start_session", "send_to_session", "open_in_desktop", "take_screenshot")
+MEMORY_CHANGES = ("remember", "forget", "keep_feedback", "send_to_session")
 
 
 def describe_action(record: dict) -> tuple[str, str, str]:
@@ -76,6 +79,8 @@ class Engine(Hooks):
         self._updates = Updates(data_dir() / "updates.json")
         self._actions_lock = threading.Lock()
         self._shown = {r["id"] for r in records.every()}  # actions already listed under Updates
+        self._memory_lock = threading.Lock()
+        self._memory = self._read_memory()
         self._to_say: list[dict] = []
         self._statuses: dict[str, str] = {}
         self._told: dict[str, float] = {}  # session: when its last message was reported
@@ -159,6 +164,53 @@ class Engine(Hooks):
                     self._shown.add(r["id"])
                     self._event(*describe_action(r))
 
+    # --- memory ---
+
+    def _read_memory(self) -> dict:
+        try:
+            return {**memory.load(), "error": None}
+        except memory.MemoryProblem as error:
+            return {"notes": [], "feedback": [], "error": str(error)}
+
+    def send_memory(self) -> None:
+        self.emit("memory", **self._memory)
+
+    def _show_memory(self) -> None:
+        """Show what the tools changed in the memory. They run in another process."""
+        with self._memory_lock:
+            old, new = self._memory, self._read_memory()
+            if new == old:
+                return
+            self._memory = new
+            if not (old["error"] or new["error"]):
+                before = {n["id"]: n["text"] for n in old["notes"]}
+                after = {n["id"]: n["text"] for n in new["notes"]}
+                for ident, text in after.items():
+                    if ident not in before:
+                        self._event("memory", "Remembered", text)
+                    elif before[ident] != text:
+                        self._event("memory", "Changed a note", f"{text}\n\nBefore: {before[ident]}")
+                if gone := [text for ident, text in before.items() if ident not in after]:
+                    self._event("memory", "Forgot", "\n".join(gone))
+            self.send_memory()
+
+    def _change_memory(self, change, *args) -> None:
+        """A change the user made in the window, so it is not news."""
+        self._show_memory()
+        with self._memory_lock:
+            change(*args)
+            self._memory = self._read_memory()
+            self.send_memory()
+
+    def do_save_note(self, text: str, id: str | None = None) -> None:
+        self._change_memory(memory.save_note, text, id)
+
+    def do_delete_notes(self, ids: list[str]) -> None:
+        self._change_memory(memory.delete_notes, ids)
+
+    def do_drop_feedback(self, about: str) -> None:
+        self._change_memory(memory.drop_feedback, about)
+
     def _watch_sessions(self) -> None:
         watcher = Watcher()
         while not self._closing:
@@ -172,6 +224,7 @@ class Engine(Hooks):
     def _look_for_news(self, watcher: Watcher) -> bool:
         """Returns True if a session from this app is working, so its answer may come soon."""
         self._show_actions()
+        self._show_memory()
         now = time.monotonic()  # before any message is reported, see _told below
         for r in actions.check_replies(self.config):
             self._told[r["agent_id"]] = time.monotonic()
@@ -279,6 +332,8 @@ class Engine(Hooks):
     def activity(self, tool_id: str, name: str, state: str) -> None:
         tool = name.rsplit("__", 1)[-1]
         self.emit("activity", id=tool_id, label=TOOL_LABELS.get(tool, "Looking something up"), state=state)
+        if tool in MEMORY_CHANGES and state != "running":
+            self._show_memory()
         if tool in ACTIONS and state != "running":
             self._show_actions()
             self._refresh.set()
@@ -299,6 +354,7 @@ class Engine(Hooks):
         self.send_settings()
         self.send_calls()
         self.send_events()
+        self.send_memory()
         if self.call:
             self.emit("call", id=self.call.id, started_at=self.call.started_at, messages=self.call.messages)
         self._refresh.set()

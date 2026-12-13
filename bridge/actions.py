@@ -8,6 +8,7 @@ import subprocess
 import time
 from datetime import datetime
 
+from voice import memory
 from voice.config import Config
 
 from . import agents, projects, records, transcripts
@@ -29,7 +30,7 @@ _readers: dict[str, transcripts.ReplyReader | transcripts.TurnReader] = {}
 _held: dict[str, dict] = {}
 
 
-def tagged(words: str, feedback: bool = False) -> str:
+def tagged(words: str, feedback: object = None) -> str:
     return f"[{TAG}{' ' + FEEDBACK_TAG if feedback else ''}]\n\n{words}"
 
 
@@ -116,9 +117,9 @@ def _session_of(ident: str) -> str | None:
 # --- talking to a session ---------------------------------------------------------------------------------------
 
 
-def send(config: Config, agent: str, words: str, feedback: bool = False) -> dict:
-    """Pass the user's words to a session, or their answer to its question. `feedback`: observations, so the session is
-    told to wait for a go-ahead."""
+def send(config: Config, agent: str, words: str, feedback: str = "") -> dict:
+    """Pass the user's words to a session, or their answer to its question. `feedback`: the name of the list that these
+    words sum up. The session is then told to wait for a go-ahead, and the list is dropped, because it was sent."""
     if not config.allow_messages:
         raise BridgeError("Sending messages is turned off in the settings.")
     words = str(words or "").strip()
@@ -139,9 +140,15 @@ def send(config: Config, agent: str, words: str, feedback: bool = False) -> dict
         # What sessions from this app say is always followed, so only others need a watch for the answer.
         return {"via": "message", "awaiting": not ours and offset is not None, "offset": offset, "sent_at": _now()}
 
-    return _finish(records.new("message", project=target["project"], folder=target["folder"], target=target["name"],
+    record = _finish(records.new("message", project=target["project"], folder=target["folder"], target=target["name"],
                                agent_id=target["id"], session=session, text=words, feedback=feedback, awaiting=False,
                                reply=None), work)
+    if feedback:
+        try:
+            memory.drop_feedback(feedback)
+        except memory.MemoryProblem as error:
+            log(f"the list of feedback was sent, but not dropped: {error}")
+    return record
 
 
 def _stop(ident: str) -> None:

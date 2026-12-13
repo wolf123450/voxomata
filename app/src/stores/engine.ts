@@ -1,12 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, EngineState, ExitInfo, Message, SettingGroup, Activity } from '@/types'
+import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, EngineState, ExitInfo, FeedbackList, Message, Note, SettingGroup, Activity } from '@/types'
 import type { Transport } from '@/transport/types'
 import { sendToEngine, setSender } from '@/utils/link'
 import { useConversationStore } from './conversation'
 import { useAgentsStore } from './agents'
 import { useUpdatesStore } from './updates'
 import { useCallsStore } from './calls'
+import { useMemoryStore } from './memory'
 import { useSettingsStore } from './settings'
 import { useUIStore } from './ui'
 
@@ -94,10 +95,13 @@ export const useEngineStore = defineStore('engine', () => {
         const e = msg.event as AppEvent | undefined
         if (!e) break
         useUpdatesStore().add(e)
-        if (e.kind !== 'sent') transport?.alert?.().catch(() => {})
+        if (e.kind !== 'sent' && e.kind !== 'memory') transport?.alert?.().catch(() => {})
         if (!inCall.value) useUIStore().notify(e.title, e.kind === 'failed' ? 'error' : e.kind === 'blocked' ? 'warning' : 'info', 8000)
         break
       }
+      case 'memory':
+        useMemoryStore().set((msg.notes as Note[]) ?? [], (msg.feedback as FeedbackList[]) ?? [], (msg.error as string) ?? null)
+        break
       case 'settings':
         useSettingsStore().apply((msg.groups as SettingGroup[]) ?? [])
         break

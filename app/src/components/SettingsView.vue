@@ -42,6 +42,7 @@
             </button>
           </div>
           <SettingField v-for="f in g.fields" :key="f.key" :field="f" />
+          <MemoryEditor v-if="g.id === 'memory'" />
         </section>
       </template>
     </div>
@@ -55,6 +56,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useEngineStore } from '@/stores/engine'
 import { useUIStore, type ThemePref } from '@/stores/ui'
 import SettingField from './settings/SettingField.vue'
+import MemoryEditor from './settings/MemoryEditor.vue'
 
 const settings = useSettingsStore()
 const engine = useEngineStore()

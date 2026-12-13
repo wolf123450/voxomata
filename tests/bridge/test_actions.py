@@ -6,6 +6,7 @@ import pytest
 
 from bridge import actions, agents, records
 from bridge.common import BridgeError, load_config
+from voice import memory
 
 SID = "7c5dcf5d-1111-2222-3333-444444444444"
 OTHER = "aaaaaaaa-1111-2222-3333-444444444444"
@@ -176,8 +177,11 @@ def test_a_message_to_an_open_session_is_sent_as_spoken(box):
 
 def test_feedback_tells_the_session_to_wait(box):
     ready(box)
-    r = actions.send(load_config(), "dispatcher", "The title looks small.", feedback=True)
+    for about in ("the title page", "other"):
+        memory.keep_feedback(about, ["Small title."])
+    r = actions.send(load_config(), "dispatcher", "The title looks small.", "The Title page")
     sent = box.calls()[0]["sent"]["message"]
+    assert [f["about"] for f in memory.load()["feedback"]] == ["other"]  # what was sent is not kept
     assert r["feedback"] and r["text"] == "The title looks small."
     assert sent == f"[{actions.TAG} {actions.FEEDBACK_TAG}]\n\nThe title looks small."
 
@@ -185,8 +189,17 @@ def test_feedback_tells_the_session_to_wait(box):
 def test_feedback_to_a_waiting_session_tells_it_to_wait(box):
     start(box)
     set_agents(box, listed(box, "blocked"))
-    assert actions.send(load_config(), "look around", "Too dark.", feedback=True)["via"] == "resume"
+    assert actions.send(load_config(), "look around", "Too dark.", "page")["via"] == "resume"
     assert box.calls()[-1]["argv"][-1] == f"[{actions.TAG} {actions.FEEDBACK_TAG}]\n\nToo dark."
+
+
+def test_feedback_that_did_not_arrive_is_kept(box, monkeypatch):
+    ready(box)
+    memory.keep_feedback("page", ["Small title."])
+    monkeypatch.setenv("FAKE_SEND", "refused")
+    with pytest.raises(BridgeError):
+        actions.send(load_config(), "dispatcher", "Small title.", "page")
+    assert memory.find_feedback("page")
 
 
 @pytest.mark.parametrize("mode, problem", [("changed", "not exactly"), ("refused", "not delivered"), ("silent", "not delivered"),

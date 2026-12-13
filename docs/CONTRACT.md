@@ -24,6 +24,7 @@ Every object has `type`. Ignore unknown types and fields.
 | `agents` | `items`: Agent list, `updated_at`, `error`: text or null |
 | `events` | `items`: Event list, oldest first. Sent after `hello` and `clear_updates` |
 | `event` | `event`: a new Event |
+| `memory` | `notes`: `{id, text, time}`, `feedback`: `{about, comments, time}`, oldest first. `error`: text or null. Sent after `hello` and every change |
 | `settings` | `groups`: see `Config.describe()` in `voice/config.py` |
 | `calls` | `items`: `{id, started_at, title, message_count}`, newest first |
 | `call` | `id`, `started_at`, `messages`. Answer to `get_call` |
@@ -33,7 +34,7 @@ Every object has `type`. Ignore unknown types and fields.
 A `notice` made from an Event also has its `kind` and `title`.
 
 **Event:** `{id, kind, title, text, time}`. `kind`: `sent` (done because the user asked; `text` is exactly what was sent),
-`reply`, `blocked`, `finished`, `failed`. `text` can be long and can come from other sessions. Stored in
+`reply`, `blocked`, `finished`, `failed`, `memory` (a note was saved, changed or forgotten in a call). `text` can be long and can come from other sessions. Stored in
 `data/updates.json`, newest 200.
 
 **Agent:** `{id, name, project, folder, kind, status, started_at}`. `kind`: `interactive`, `background`.
@@ -63,6 +64,9 @@ A settings field is `{key, label, type, help, value, default, applies, ...}`:
 | `stop_speaking` | | Stops the current reply |
 | `clear_updates` | `ids` | Removes these Events for good |
 | `set` | `values`: `{key: value}` | Engine saves and answers with `settings`, or `error` and the unchanged `settings` |
+| `save_note` | `text`, optional `id` | Adds a note, or changes that one. Engine answers with `memory`, or `error` |
+| `delete_notes` | `ids` | Engine answers with `memory` |
+| `drop_feedback` | `about` | Discards that list. Engine answers with `memory` |
 | `preview_voice` | | Speaks a sample with the current voice settings |
 | `get_call`, `delete_call` | `id` | |
 | `refresh_agents` | | The engine also refreshes by itself |
@@ -100,11 +104,22 @@ record in `data/actions/`, because the MCP server is a separate process. The eng
 | Open in the desktop app | Stop it, then `claude --desktop --resume <session>` in a hidden console, because it needs a terminal |
 
 Feedback is the exception to "the user's words": Claude collects comments in the call and sends one summary after the user
-confirms it, with `feedback: true`. The tag then tells the session to treat it as observations and wait for a go-ahead. The
-record has `feedback: true` as well. Collecting and confirming are only instructions in `voice/brain.py`, not checks in code.
+confirms it, with `feedback` set to the name of the list. The tag then tells the session to treat it as observations and wait
+for a go-ahead. The record has `feedback` as well. Collecting and confirming are only instructions in `voice/brain.py`, not checks in code.
 
 Resuming a session that still runs makes Claude Code start a copy. The app stops that copy and reports the problem.
 A session that was moved to the desktop app is not listed, and cannot get messages, until the user types there.
+
+## Memory
+
+`voice/memory.py` keeps notes and unsent feedback in `data/memory.json`. Three processes change it, so each change takes a
+lock: `voice.tools` (`remember`, `forget`, `keep_feedback`), `bridge` (drops a list once it was sent) and the engine (the
+settings page). The engine compares the file with what it last saw, and turns changes made in a call into Events. A damaged
+file is reported and never overwritten. Notes go into the system prompt. Windows limits a command line to about 32,000
+characters, so all notes together may have 10,000. Of unsent feedback only the names are in the prompt; `list_memory` has the
+comments.
+
+## What sessions say
 
 What a started session says comes from its transcript: the text that ends each turn. Its status then decides whether
 that is a question (`blocked`), a report (`done`), a problem (`failed`) or a reply.

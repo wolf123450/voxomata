@@ -13,13 +13,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { mdiSendCheckOutline, mdiReplyOutline, mdiHandBackRight, mdiCheckCircleOutline, mdiAlertCircleOutline, mdiInformationOutline, mdiClose } from '@mdi/js'
+import { mdiSendCheckOutline, mdiReplyOutline, mdiHandBackRight, mdiCheckCircleOutline, mdiAlertCircleOutline, mdiInformationOutline, mdiClose, mdiNoteTextOutline } from '@mdi/js'
 import type { AppEvent, EventKind } from '@/types'
 import { formatTime } from '@/utils/format'
 
 const props = defineProps<{ event: AppEvent; when?: string; removable?: boolean }>()
 const emit = defineEmits<{ remove: [] }>()
-const ICON: Record<EventKind, string> = { sent: mdiSendCheckOutline, reply: mdiReplyOutline, blocked: mdiHandBackRight, finished: mdiCheckCircleOutline, failed: mdiAlertCircleOutline }
+const ICON: Record<EventKind, string> = { sent: mdiSendCheckOutline, reply: mdiReplyOutline, blocked: mdiHandBackRight, finished: mdiCheckCircleOutline, failed: mdiAlertCircleOutline, memory: mdiNoteTextOutline }
 const open = ref(false)
 const long = computed(() => props.event.text.length > 160 || props.event.text.split('\n').length > 3)
 </script>

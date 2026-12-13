@@ -8,6 +8,10 @@ import { useSettingsStore, SET_DEBOUNCE_MS } from '@/stores/settings'
 import { useCallsStore } from '@/stores/calls'
 import { useAgentsStore } from '@/stores/agents'
 import { useUpdatesStore } from '@/stores/updates'
+import { useMemoryStore } from '@/stores/memory'
+import { mount } from '@vue/test-utils'
+import MemoryEditor from '@/components/settings/MemoryEditor.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { messagesToMarkdown, messagesToText } from '@/utils/format'
 
 let sent: EngineMessage[]
@@ -236,6 +240,71 @@ describe('engine state and agents', () => {
     engine.crash = null
     engine.handle({ type: 'error', message: 'no model', fatal: true })
     expect(engine.fatal).toBe('no model')
+  })
+})
+
+describe('memory', () => {
+  const note = (id: string, text: string, day: number) => ({ id, text, time: new Date(2026, 0, day).toISOString() })
+  const memory = (notes = [note('1', 'Beta demo on Friday.', 1), note('2', 'Alpha is the garden app.', 2)], error: string | null = null) =>
+    ({ type: 'memory', notes, feedback: [{ about: 'page', comments: ['Too dark.'], time: note('', '', 1).time }], error })
+  const show = () => mount(MemoryEditor, { attachTo: document.body, global: { components: { AppIcon } } })
+
+  it('searches and sorts the notes, and keeps the order chosen', async () => {
+    const engine = useEngineStore()
+    const m = useMemoryStore()
+    engine.handle(memory())
+    expect(m.shown.map((n) => n.id)).toEqual(['2', '1'])
+    m.sort = 'text'
+    await Promise.resolve()
+    expect(m.shown.map((n) => n.id)).toEqual(['2', '1'])
+    m.sort = 'oldest'
+    m.query = 'demo FRI'
+    expect(m.shown.map((n) => n.id)).toEqual(['1'])
+    await Promise.resolve()
+    setActivePinia(createPinia())
+    expect(useMemoryStore().sort).toBe('oldest')
+  })
+
+  it('keeps what was typed until the engine has saved it', async () => {
+    const engine = useEngineStore()
+    engine.handle(memory([]))
+    const w = show()
+    const box = w.get<HTMLInputElement>('.add input')
+    await box.setValue('  My  note ')
+    await w.get('.add').trigger('submit')
+    expect(sent).toEqual([{ type: 'save_note', text: 'My note' }])
+    engine.handle({ type: 'error', message: 'refused', fatal: false })
+    await w.vm.$nextTick()
+    expect(box.element.value).toBe('  My  note ')
+    engine.handle(memory([note('1', 'My note', 1)]))
+    await w.vm.$nextTick()
+    expect(box.element.value).toBe('')
+    w.unmount()
+  })
+
+  it('changes a note, and deletes only after a confirmation', async () => {
+    const engine = useEngineStore()
+    engine.handle(memory())
+    const w = show()
+    await w.get('[aria-label^="Change: Alpha"]').trigger('click')
+    await w.get('.edit-box').setValue('Alpha is the old app.')
+    await w.get('.edit').trigger('submit')
+    await w.get('[aria-label^="Delete: Beta"]').trigger('click')
+    expect(sent).toEqual([{ type: 'save_note', text: 'Alpha is the old app.', id: '2' }])
+    await w.get('.confirm .btn-danger').trigger('click')
+    expect(sent[1]).toEqual({ type: 'delete_notes', ids: ['1'] })
+    await w.get('[aria-label^="Discard the feedback"]').trigger('click')
+    await w.get('.list .btn-danger').trigger('click')
+    expect(sent[2]).toEqual({ type: 'drop_feedback', about: 'page' })
+    w.unmount()
+  })
+
+  it('shows a file that cannot be read instead of an empty list', () => {
+    useEngineStore().handle(memory([], 'The memory file cannot be read.'))
+    const w = show()
+    expect(w.get('[role="alert"]').text()).toContain('cannot be read')
+    expect(w.find('.add').exists()).toBe(false)
+    w.unmount()
   })
 })
 
