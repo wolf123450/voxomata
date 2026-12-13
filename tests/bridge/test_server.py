@@ -11,7 +11,7 @@ from mcp.client.stdio import stdio_client  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"get_status", "list_projects", "project_details", "agent_details", "list_files", "read_file",
-            "search_files", "find_files", "propose_agent", "propose_message"}
+            "search_files", "find_files", "read_reply", "propose_agent", "propose_message"}
 PROPOSALS = {"propose_agent", "propose_message"}
 
 

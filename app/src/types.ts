@@ -11,6 +11,18 @@ export interface Message {
   time: string
   final: boolean
   interrupted: boolean
+  /** Only for notices about something the app did or noticed. */
+  kind?: EventKind
+  title?: string
+}
+
+export type EventKind = 'sent' | 'reply' | 'blocked' | 'finished' | 'failed'
+export interface AppEvent {
+  id: string
+  kind: EventKind
+  title: string
+  text: string
+  time: string
 }
 
 export interface Activity {

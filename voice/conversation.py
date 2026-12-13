@@ -8,6 +8,7 @@ import queue
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
 
@@ -15,7 +16,7 @@ import numpy as np
 
 from .config import Config
 from .player import Player
-from .text import SentenceSplitter, is_backchannel
+from .text import SentenceSplitter, is_backchannel, speakable
 from .turns import STARTED, Turn, TurnDetector
 
 log = logging.getLogger("voice.conversation")
@@ -25,9 +26,17 @@ ANSWER_WINDOW_SECONDS = 1.5
 # With this little left, the reply counts as heard: only the closing "Go ahead?" can be missing.
 HEARD_SECONDS = 0.8
 ECHO_TAIL_SECONDS = 0.4
+QUIET_SECONDS = 4  # of silence before the app speaks up by itself, so it does not answer for the user
 WAIT = "[wait]"
 STILL_LOOKING_SECONDS = 5  # of silence during lookups
 FILLERS = ("Let me check.", "One moment.", "Let me have a look.")
+
+
+@dataclass
+class Prompt:
+    """Something from the app that Claude carries on from, instead of something the user said."""
+    lead: str  # spoken at once
+    note: str
 
 
 class Hooks:
@@ -70,6 +79,8 @@ class Conversation:
         self._last_spoke = 0.0
         self._asked_at = 0.0
         self._first_text = self._first_audio = False
+        self._last_heard = 0.0
+        self._app_notes: list[str] = []  # what the app said by itself since the user last spoke
         self._closed = False
         self._brain = make_brain(self)
         for target in (self._turn_worker, self._speech_worker):
@@ -85,6 +96,8 @@ class Conversation:
             if not self.detector.in_speech:
                 return  # on speakers, do not listen to ourselves
         event = self.detector.feed(frame, self._vad(frame), speaking)
+        if self.detector.in_speech:
+            self._last_heard = time.monotonic()
         if event is STARTED:
             self._player.pause()
         elif event is not None:
@@ -114,6 +127,25 @@ class Conversation:
         """Start the reply with something from the app, while it does what the user just approved."""
         self.on_text(self._reply_id, text + "\n")
 
+    def speak_up(self, text: str, note: str, carry_on: bool = False) -> bool:
+        """Say something nobody asked for. Returns False if someone is talking or thinking; try again later.
+
+        note: tells Claude about it. With carry_on Claude speaks next, otherwise it gets the note with the
+        user's next words.
+        """
+        with self._lock:
+            quiet = time.monotonic() - max(self._last_spoke, self._last_heard) > QUIET_SECONDS
+            if self._closed or not quiet or self.status != "listening" or self._player.seconds_left() > 0:
+                return False
+            if carry_on:
+                self._turns.put((Prompt(text, note), time.monotonic()))
+                return True
+            self._drop_reply()
+            self._app_notes.append(note)
+            self._first_audio = True  # this is not a reply, so do not time it
+            self._queue_sentences([s for s in (speakable(text),) if s])
+            return True
+
     # --- understanding ---
 
     def _turn_worker(self) -> None:
@@ -128,7 +160,9 @@ class Conversation:
             finally:
                 self._turns.task_done()
 
-    def _handle_turn(self, said: Turn | str, ended: float) -> None:
+    def _handle_turn(self, said: Turn | str | Prompt, ended: float) -> None:
+        if isinstance(said, Prompt):
+            return self._handle_prompt(said, ended)
         typed = isinstance(said, str)
         text = said if typed else self._transcribe(said.audio)
         left = self._player.seconds_left()
@@ -157,13 +191,26 @@ class Conversation:
             self._player.pause()  # they have already started talking again
 
         self._asked_at = ended
-        notes = []
-        if not heard_all:
+        notes, self._app_notes = self._app_notes, []
+        if notes:
+            notes = [f"While you were quiet: {' '.join(notes)}"]  # the last thing spoken was not your reply
+        elif not heard_all:
             part = f'they heard only: "{heard}"' if heard else "they heard none of it"
             notes.append(f"The user spoke before your last reply finished; {part}.")
         if note := self._hooks.before_send(text, heard_all):
             notes.append(note)
         self._brain.ask(f"[{' '.join(notes)}] {text}" if notes else text, turn)
+
+    def _handle_prompt(self, prompt: Prompt, started: float) -> None:
+        with self._lock:
+            self._drop_reply()
+            self._replying = True
+            self._first_text = self._first_audio = False
+            turn = self._reply_id
+        self._asked_at = started
+        self.on_text(turn, prompt.lead + "\n")
+        notes, self._app_notes = [*self._app_notes, prompt.note], []
+        self._brain.ask(f"[{' '.join(notes)}]", turn)
 
     def _drop_reply(self) -> str:
         """Make the current reply stale and silent. Returns what was heard of it. Needs the lock."""

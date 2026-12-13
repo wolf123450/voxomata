@@ -464,3 +464,62 @@ def test_background_agent_falls_back_to_its_job_file(box):
     (job / "state.json").write_text(json.dumps({"state": "blocked", "needs": "which file?"}), encoding="utf-8")
     assert lines(box, empty, kind="background") == ["It needs: which file?"]
     assert agents.transcripts.job_needs("..\\evil") is None
+
+
+def final(text, reason="end_turn", **extra):
+    row = said({"type": "text", "text": text}, **extra)
+    row["message"]["stop_reason"] = reason
+    return row
+
+
+def note(text, attached=False):
+    text = f'Another Claude session sent a message:\n<cross-session-message from="x">\nFrom the user: {text}\n</cross-session-message>'
+    if attached:
+        return {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text}}
+    return {"type": "user", "isMeta": True, "message": {"role": "user", "content": text}}
+
+
+def append(path, *rows):
+    with open(path, "a", encoding="utf-8") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+@pytest.mark.parametrize("attached", [False, True])
+def test_a_reply_is_the_end_of_the_turn_after_the_message(box, attached):
+    path = box.transcript(box.project("alpha", "a.txt"), SID, [final("An old answer.")])
+    reader = agents.transcripts.ReplyReader(SID, path.stat().st_size, "Fix A & B first")
+    append(path, final("Finished something else."))
+    assert reader.read() is None
+    append(path, note("Fix A &amp; B  first", attached), final("On it.", "tool_use"), final("From a helper.", isSidechain=True))
+    assert reader.read() is None
+    append(path, final("Both are fixed."))
+    assert reader.read() == "Both are fixed."
+
+
+def test_a_half_written_line_is_read_later(box):
+    path = box.transcript(box.project("alpha", "a.txt"), SID, [note("hi")])
+    reader = agents.transcripts.ReplyReader(SID, 0, "hi")
+    line = json.dumps(final("Hello."))
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line[:20])
+    assert reader.read() is None
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line[20:] + "\n")
+    assert reader.read() == "Hello."
+
+
+def test_replies_to_sent_messages_are_found_once(box):
+    folder = box.project("alpha", "a.txt")
+    path = box.transcript(folder, SID, [final("Old.")])
+    box.set_agents([raw(box, name="Dispatcher", sessionId=SID, cwd=str(folder))])
+    config = load_config()
+    sent = agents.launch(config, agents.propose_message(config, "Dispatcher", "Fix the parser")["id"])
+    assert sent["state"] == "started" and sent["awaiting"]
+    assert agents.check_replies(config) == [] and not agents.find_reply(config, "dispatcher").get("reply")
+    append(path, note("Fix the parser"), final("Parser fixed."))
+    assert [p["reply"] for p in agents.check_replies(config)] == ["Parser fixed."]
+    assert agents.check_replies(config) == []
+    assert agents.find_reply(config, "dispatcher")["reply"] == "Parser fixed."
+    assert agents.find_reply(config, "zebra") is None
+    box.set_config(hidden_folders=[str(folder)])
+    assert agents.sent_messages(load_config()) == []

@@ -58,6 +58,15 @@ A project with its own git repository must be trusted itself, even if its parent
 
 Agents appear in `claude agents`. Claude is not told when one finishes, so ask.
 
+## Alerts
+
+The app watches your sessions, also those it did not start. It reports when one needs you, finishes after at least a
+minute of work, or answers a message you sent. During a call it waits for four seconds of silence, and never speaks
+while a proposal is waiting for your yes or no. Without a call, the news is listed under **Updates** in the agents
+panel and the taskbar button flashes. **Settings > Agents** can make it always speak, or only show the news.
+
+Everything the app does because you asked, such as sending a message, is listed there too and in the call's transcript.
+
 ## Blocked sessions
 
 Ask "what is the Dispatcher waiting on?". Claude reads the end of that session's transcript and tells you the open
@@ -72,7 +81,7 @@ message aloud and sends it only after your clear yes or **Approve and send**.
 - The session sees a note from another Claude session, marked as approved by you. It cannot answer that session's
   permission prompts.
 - Sessions that bypass permissions hold such notes, and the desktop app drops them after about five minutes.
-- Replies do not come back by themselves. Ask what the session is doing.
+- When the session has answered, the app tells you and Claude sums the answer up. It looks for 12 hours.
 - A closed session cannot get messages. Two open sessions with the same name cannot be told apart, so rename one.
 
 ## Privacy

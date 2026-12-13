@@ -47,16 +47,20 @@ export interface CopyMeta {
   startedAt?: string
 }
 
+export function noticeText(m: Message): string {
+  return [m.title, m.text.trim()].filter(Boolean).join(': ')
+}
+
 /** Readable plain text. */
 export function messagesToText(messages: Message[], meta: CopyMeta = {}): string {
   const out: string[] = []
   const head = [meta.title, meta.startedAt ? formatDateTime(meta.startedAt) : ''].filter(Boolean).join(' - ')
   if (head) out.push(head, '')
   for (const m of messages) {
-    if (!m.text.trim()) continue
+    if (!m.text.trim() && !m.title) continue
     const time = formatTime(m.time)
     if (m.role === 'notice') {
-      out.push(`[${m.text.trim()}]`)
+      out.push(`[${noticeText(m)}]`)
     } else {
       const who = m.role === 'error' ? 'Error' : roleName(m.role)
       const flag = m.interrupted ? ' [interrupted]' : ''
@@ -73,10 +77,10 @@ export function messagesToMarkdown(messages: Message[], meta: CopyMeta = {}): st
   out.push(`# ${meta.title || 'Conversation'}`, '')
   if (meta.startedAt) out.push(`*${formatDateTime(meta.startedAt)}*`, '')
   for (const m of messages) {
-    if (!m.text.trim()) continue
+    if (!m.text.trim() && !m.title) continue
     const time = formatTime(m.time)
     if (m.role === 'notice') {
-      out.push(`> ${m.text.trim().replace(/\n/g, '\n> ')}`, '')
+      out.push(`> ${noticeText(m).replace(/\n/g, '\n> ')}`, '')
       continue
     }
     const bits = [`**${roleName(m.role)}**`]

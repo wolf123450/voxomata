@@ -34,18 +34,29 @@
         </ul>
       </section>
     </div>
+    <section v-if="agents.events.length" class="updates" aria-label="Updates">
+      <h3 class="group-title">Updates <span class="count">{{ agents.events.length }}</span></h3>
+      <ul>
+        <li v-for="e in shown" :key="e.id"><EventItem :event="e" :when="ago(e.time, now)" /></li>
+      </ul>
+      <button v-if="agents.events.length > SHORT" type="button" class="all btn-ghost" :aria-expanded="all" @click="all = !all">{{ all ? 'Show fewer' : `Show all ${agents.events.length}` }}</button>
+    </section>
     <p v-if="agents.updatedAt" class="foot hint">Updated {{ ago(agents.updatedAt, now) }}</p>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { mdiRefresh, mdiAlertCircleOutline, mdiHandBackRight } from '@mdi/js'
 import type { AgentStatus } from '@/types'
 import { useAgentsStore } from '@/stores/agents'
 import { ago } from '@/utils/format'
+import EventItem from './EventItem.vue'
 
 const agents = useAgentsStore()
+const SHORT = 6
+const all = ref(false)
+const shown = computed(() => (all.value ? agents.events : agents.events.slice(0, SHORT)))
 const LABEL: Record<AgentStatus, string> = { blocked: 'Blocked', busy: 'Busy', done: 'Finished', failed: 'Stopped', idle: 'Idle', unknown: 'Unknown' }
 
 // "5 min ago" must keep moving without new events.
@@ -81,5 +92,7 @@ ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .flag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--warning-color); white-space: nowrap; }
 .name { font-size: 13.5px; margin: 1px 0 3px; overflow-wrap: anywhere; }
 .row3 { display: flex; gap: 6px; font-size: 11.5px; color: var(--text-tertiary); }
+.updates { padding: 4px 10px 10px; }
+.all { margin: 6px; font-size: 12px; color: var(--accent-color); }
 .foot { padding: 4px 16px 12px; margin-top: auto; }
 </style>

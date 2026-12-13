@@ -309,3 +309,20 @@ describe('copy formatting', () => {
     expect(out.endsWith('\n')).toBe(true)
   })
 })
+
+describe('updates', () => {
+  const event = (id: string, kind = 'sent') => ({ id, kind, title: `T${id}`, text: 'x', time: new Date(2026, 0, 5).toISOString() })
+
+  it('lists the newest first and adds new ones once', () => {
+    const engine = useEngineStore()
+    engine.handle({ type: 'events', items: [event('1'), event('2')] })
+    engine.handle({ type: 'event', event: event('3', 'reply') })
+    engine.handle({ type: 'event', event: event('3', 'reply') })
+    expect(useAgentsStore().events.map((e) => e.id)).toEqual(['3', '2', '1'])
+  })
+
+  it('copies a sent message with its title', () => {
+    const out = messagesToText([msg('1', 'Go on.', { role: 'notice', kind: 'sent', title: 'Sent to Dispatcher', final: true })])
+    expect(out).toContain('[Sent to Dispatcher: Go on.]')
+  })
+})

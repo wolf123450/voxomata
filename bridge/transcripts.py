@@ -1,6 +1,7 @@
 """Claude session transcripts (~/.claude/projects/*/*.jsonl). Read tolerantly, never in full."""
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -283,6 +284,61 @@ def waiting(path: Path | None, private: list[str], steps: int = 8) -> dict:
     except Exception:
         pass
     return out
+
+
+def size(session_id: str | None) -> int | None:
+    path = find_transcript(session_id)
+    try:
+        return path.stat().st_size if path else None
+    except OSError:
+        return None
+
+
+class ReplyReader:
+    """Follows a transcript from where it ended when a message was sent, until the session has answered it."""
+
+    def __init__(self, session_id: str, offset: int, message: str) -> None:
+        self._session, self._offset = session_id, offset
+        self._message = self._flat(message)
+        self._received = False
+
+    @staticmethod
+    def _flat(text: str) -> str:
+        return " ".join(html.unescape(text).split())
+
+    def read(self) -> str | None:
+        """The text that ended the session's turn after the message arrived, or None so far."""
+        path = find_transcript(self._session)
+        if path is None:
+            return None
+        with open(path, "rb") as f:
+            f.seek(self._offset)
+            for raw in f:
+                if not raw.endswith(b"\n"):
+                    break  # still being written
+                self._offset += len(raw)
+                if reply := self._line(raw):
+                    return reply
+        return None
+
+    def _line(self, raw: bytes) -> str | None:
+        if not (b'"assistant"' in raw if self._received else b"cross-session-message" in raw):
+            return None
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict) or obj.get("isSidechain"):
+            return None
+        message = obj.get("message")
+        if not self._received:
+            attached = obj.get("attachment")  # how it arrives while the session is working
+            text = (_text(_blocks(message)) if obj.get("type") == "user"
+                    else str(attached.get("prompt") or "") if isinstance(attached, dict) else "")
+            self._received = self._message in self._flat(text)
+        elif obj.get("type") == "assistant" and isinstance(message, dict) and message.get("stop_reason") == "end_turn":
+            return _text(_blocks(message)) or None
+        return None
 
 
 def job_needs(agent_id: str | None) -> str | None:

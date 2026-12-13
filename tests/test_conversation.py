@@ -277,3 +277,44 @@ def test_a_long_lookup_is_not_silent(rig):
     rig.brain.tool(turn, "t3", "mcp__bridge__read_file")
     wait(lambda: rig.player.speaking)
     assert rig.player._queue[0][0] == "Still looking."
+
+
+def quiet(rig):
+    rig.c._last_spoke = rig.c._last_heard = time.monotonic() - 60
+
+
+def test_an_alert_waits_until_nobody_is_talking(rig):
+    assert rig.c.speak_up("Build has finished.", "note")  # nothing was said yet
+    wait(lambda: rig.player.speaking)
+    assert not rig.c.speak_up("Another.", "note")  # still speaking
+    rig.play(1)
+    rig.feed(0.9, 12)
+    quiet(rig)
+    assert not rig.c.speak_up("Another.", "note")  # the user is talking
+    assert rig.messages == []
+
+
+def test_claude_learns_about_an_alert_with_the_next_words(rig):
+    rig.say("hello")
+    reply(rig, "Hi.", 1)
+    rig.play(1)
+    quiet(rig)
+    assert rig.c.speak_up("Build has finished.", "The app told the user: build is done.")
+    wait(lambda: rig.player.speaking)
+    rig.say("what did it do?")
+    text = rig.brain.asked[-1][0]
+    assert "build is done" in text and "last reply" not in text and text.endswith("what did it do?")
+    assert [m["interrupted"] for m in rig.log.values()] == [False, False, False]
+    rig.say("and now?")
+    assert "build is done" not in rig.brain.asked[-1][0]
+
+
+def test_claude_carries_on_from_a_reply_that_came_in(rig):
+    assert rig.c.speak_up("Dispatcher replied.", "Call read_reply.", carry_on=True)
+    wait(lambda: rig.brain.asked)
+    text, turn = rig.brain.asked[-1]
+    assert text == "[Call read_reply.]"
+    rig.brain.tool(turn, "t1", "mcp__bridge__read_reply")
+    rig.brain.text(turn, "It is done.")
+    rig.brain.done(turn)
+    assert rig.messages == [("assistant", "Dispatcher replied. It is done.")]

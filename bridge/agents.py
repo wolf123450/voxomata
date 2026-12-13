@@ -28,6 +28,9 @@ STATES = {"pending", "starting", "started", "rejected", "replaced", "failed"}
 _ID = re.compile(r"^[0-9a-f]{12}$")
 
 FINISHED_SECONDS = 24 * 3600
+REPLY_LIMIT = 4000
+REPLY_WAIT_SECONDS = 12 * 3600
+_readers: dict[str, transcripts.ReplyReader] = {}
 _cache: dict = {}
 _cache_lock = threading.Lock()
 _proc_lock = threading.Lock()
@@ -138,6 +141,15 @@ def _live(config: Config) -> list[dict]:
     order = ("blocked", "busy", "done", "failed")
     out.sort(key=lambda a: (order.index(a["status"]) if a["status"] in order else 9, a["name"].casefold()))
     return out
+
+
+def watch_list(config: Config) -> list[dict]:
+    """Every agent that is not hidden, finished ones too, read fresh, with private `_` fields. Raises BridgeError."""
+    return [a for a in (_normalise(config, raw) for raw in raw_agents(fresh=True)) if a]
+
+
+def started_here(agent: dict) -> bool:
+    return any(p.get("agent_id") == agent["id"] for p in _all() if p.get("agent_id"))
 
 
 def list_agents(config: Config) -> list[dict]:
@@ -473,8 +485,14 @@ def launch(config: Config, proposal_id: str) -> dict:
 
     try:
         if p.get("kind") == "message":
+            offset = transcripts.size(p.get("session"))  # the reply comes after this point
             _deliver(config, p)
-            return set_state(pid, "started")
+            with _locked():
+                p = _read(pid) or p
+                p.update({"state": "started", "error": None, "offset": offset, "awaiting": offset is not None,
+                          "reply": None, "sent_at": _now(), "replied_at": None})
+                _write(p)
+                return p
         if not config.allow_agents:
             return fail("Starting agents is turned off in the settings.")
         folder = _known_folder(config, p.get("folder"))
@@ -560,6 +578,58 @@ def _deliver(config: Config, proposal: dict) -> None:
     if len(arrived) > 1 or any(b["input"].get(k) != wanted[k] for b in arrived for k in ("to", "message")):
         log("the delivered message differs from the approved one")
         raise BridgeError("Something was sent, but not exactly what you approved. Check that session.")
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _age(stamp) -> float:
+    try:
+        return time.time() - datetime.fromisoformat(stamp).timestamp()
+    except (TypeError, ValueError):
+        return float("inf")
+
+
+def sent_messages(config: Config) -> list[dict]:
+    """Delivered messages with their replies, oldest first, without those for hidden projects."""
+    return [p for p in _all() if p.get("kind") == "message" and p.get("state") == "started"
+            and isinstance(p.get("folder"), str) and not projects.is_hidden(config, p["folder"])]
+
+
+def check_replies(config: Config) -> list[dict]:
+    """Look for answers to sent messages. Returns the messages that were answered since the last call."""
+    out, heard = [], set()
+    for p in sent_messages(config):
+        if not p.get("awaiting"):
+            continue
+        reply = None
+        if _age(p.get("sent_at")) < REPLY_WAIT_SECONDS:
+            reader = _readers.setdefault(p["id"], transcripts.ReplyReader(p["session"], p["offset"], p["task"]))
+            try:
+                reply = reader.read()
+            except OSError:
+                pass
+            if reply is None:
+                continue
+        _readers.pop(p["id"], None)
+        with _locked():
+            p = _read(p["id"]) or p
+            p.update({"awaiting": False, "reply": reply and reply[:REPLY_LIMIT], "replied_at": _now() if reply else None})
+            _write(p)
+        if reply and (p["session"], reply) not in heard:  # one answer can cover two messages
+            heard.add((p["session"], reply))
+            out.append(p)
+    return out
+
+
+def find_reply(config: Config, name: str) -> dict | None:
+    """The newest sent message, to the session called `name` if given, preferring one that was answered."""
+    items = sent_messages(config)
+    if name.strip():
+        items = [p for p in items if max(projects._score(name, str(p.get("target"))),
+                                         projects._score(name, str(p.get("project")))) >= 0.6]
+    return next((p for p in reversed(items) if p.get("reply")), items[-1] if items else None)
 
 
 def _known_folder(config: Config, folder) -> str | None:

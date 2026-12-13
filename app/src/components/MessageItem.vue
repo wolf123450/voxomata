@@ -1,5 +1,6 @@
 <template>
-  <div v-if="message.role === 'notice'" class="notice" :data-message-id="message.id">
+  <EventItem v-if="message.role === 'notice' && message.kind" :event="(message as AppEvent & Message)" :data-message-id="message.id" class="event" />
+  <div v-else-if="message.role === 'notice'" class="notice" :data-message-id="message.id">
     <span>{{ message.text }}</span>
   </div>
   <article
@@ -26,7 +27,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { mdiContentCopy, mdiContentCut } from '@mdi/js'
-import type { Message } from '@/types'
+import type { AppEvent, Message } from '@/types'
+import EventItem from './EventItem.vue'
 import { formatTime, roleName } from '@/utils/format'
 
 const props = defineProps<{ message: Message }>()
@@ -35,6 +37,7 @@ const who = computed(() => roleName(props.message.role))
 </script>
 
 <style scoped>
+.event { align-self: center; width: min(560px, 92%); }
 .notice { text-align: center; margin: 6px 0; }
 .notice span { display: inline-block; font-size: 12px; color: var(--text-tertiary); padding: 2px 12px; border-radius: 20px; background: var(--bg-secondary); }
 

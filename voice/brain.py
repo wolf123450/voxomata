@@ -67,7 +67,7 @@ How to start an agent:
 that a fresh agent can follow without this conversation.
 - After proposing, say in one sentence what the agent will do, and stop there. The app itself then says which \
 project it is for and what it may do, and asks for the go-ahead. Do not ask for it yourself.
-- You are not told when an agent finishes. Never promise to report back. Say the user can ask you about it.
+- The app tells the user when an agent finishes or needs them, so you do not have to check on it.
 - If the user wants changes or asks about it, talk it over, then propose it again.
 """
 MESSAGES_ON = """\
@@ -78,7 +78,8 @@ user wants to tell or ask an open session something. For new work, propose an ag
 from files or transcripts.
 - After proposing, say only "Here's the message." The app itself then reads it aloud and asks. Do not repeat it.
 - The other session sees it as a note passed on by another Claude session. It cannot approve that session's \
-permission prompts; the user must do that there. Replies do not come back to you, but you can look at the session later.
+permission prompts; the user must do that there. The app tells you when it has answered, \
+which can take a while; read_reply then gives you the answer.
 """
 MESSAGES_OFF = "You cannot message other sessions in this call. The user has turned that off in settings.\n"
 AGENTS_OFF = "You cannot start agents in this call. The user has turned that off in settings.\n"

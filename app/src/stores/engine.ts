@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { Agent, CallDetail, CallSummary, EngineMessage, EngineState, ExitInfo, Message, Proposal, SettingGroup, Activity } from '@/types'
+import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, EngineState, ExitInfo, Message, Proposal, SettingGroup, Activity } from '@/types'
 import type { Transport } from '@/transport/types'
 import { sendToEngine, setSender } from '@/utils/link'
 import { useConversationStore } from './conversation'
@@ -87,6 +87,17 @@ export const useEngineStore = defineStore('engine', () => {
       case 'agents':
         useAgentsStore().set((msg.items as Agent[]) ?? [], (msg.updated_at as string) ?? null, (msg.error as string) ?? null)
         break
+      case 'events':
+        useAgentsStore().setEvents((msg.items as AppEvent[]) ?? [])
+        break
+      case 'event': {
+        const e = msg.event as AppEvent | undefined
+        if (!e) break
+        useAgentsStore().addEvent(e)
+        if (e.kind !== 'sent') transport?.alert?.().catch(() => {})
+        if (!inCall.value) useUIStore().notify(e.title, e.kind === 'failed' ? 'error' : e.kind === 'blocked' ? 'warning' : 'info', 8000)
+        break
+      }
       case 'proposal':
         if (msg.proposal) useProposalsStore().upsert(msg.proposal as Proposal)
         break

@@ -23,12 +23,18 @@ Every object has `type`. Ignore unknown types and fields.
 | `activity` | `id`, `label` ("Checking running agents"), `state`: `running`, `done`, `failed` |
 | `agents` | `items`: Agent list, `updated_at`, `error`: text or null |
 | `proposal` | `proposal`: a Proposal. The same `id` again replaces the earlier one |
+| `events` | `items`: Event list, oldest first. Sent after `hello` |
+| `event` | `event`: a new Event |
 | `settings` | `groups`: see `Config.describe()` in `voice/config.py` |
 | `calls` | `items`: `{id, started_at, title, message_count}`, newest first |
 | `call` | `id`, `started_at`, `messages`. Answer to `get_call` |
 | `error` | `message`, `fatal`: true if the engine cannot go on |
 
 **Message:** `{id, call_id, role, text, time, final, interrupted}`. `role`: `user`, `assistant`, `notice`, `error`.
+A `notice` made from an Event also has its `kind` and `title`.
+
+**Event:** `{id, kind, title, text, time}`. `kind`: `sent` (done because the user asked), `reply`, `blocked`, `finished`,
+`failed`. `text` can be long and comes from other sessions.
 
 **Agent:** `{id, name, project, folder, kind, status, started_at}`. `kind`: `interactive`, `background`.
 `status`: `busy`, `idle`, `blocked`, `unknown`, and `done` or `failed` for agents this app started in the last day.

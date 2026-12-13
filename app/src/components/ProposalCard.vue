@@ -44,7 +44,7 @@
         <span class="starting"><span class="spinner" aria-hidden="true"></span> {{ msg ? 'Delivering it.' : 'Opening the agent.' }} This can take a few seconds.</span>
       </template>
       <template v-else-if="p.state === 'started'">
-        <span class="ok" role="status"><AppIcon :path="mdiCheckCircleOutline" :size="16" /> {{ msg ? 'In its inbox. Ask Claude later what came of it.' : 'Running now. You can follow it in the agents panel.' }}</span>
+        <span class="ok" role="status"><AppIcon :path="mdiCheckCircleOutline" :size="16" /> {{ msg ? 'In its inbox. You will hear when it answers.' : 'Running now. You can follow it in the agents panel.' }}</span>
         <button type="button" @click="proposals.dismiss(p.id)">Dismiss</button>
       </template>
       <template v-else>

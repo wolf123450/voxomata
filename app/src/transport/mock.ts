@@ -1,7 +1,7 @@
 // A stand-in engine that runs inside the page, for `npm run dev` in a plain browser.
 // It speaks the same protocol as the real engine (docs/CONTRACT.md) with invented sample data.
 // URL options: ?scene=call | proposal | agents | loading | crash   (default: idle, with history)
-import type { Agent, CallDetail, CallSummary, EngineMessage, ExitInfo, Message, Proposal, SettingGroup } from '@/types'
+import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, Message, Proposal, SettingGroup } from '@/types'
 import type { Transport, TransportHandlers } from './types'
 
 const now = () => Date.now()
@@ -72,6 +72,15 @@ function sampleAgents(): Agent[] {
     { id: 'a3', name: 'Write release notes', project: 'notes-sync', folder: 'D:\\Projects\\notes-sync', kind: 'background', status: 'busy', started_at: iso(3 * MIN) },
     { id: 'a4', name: 'Explore caching options', project: 'orchard-api', folder: 'D:\\Projects\\orchard-api', kind: 'interactive', status: 'idle', started_at: iso(3 * 60 * MIN) },
     { id: 'a5', name: 'Tidy dependencies', project: 'notes-sync', folder: 'D:\\Projects\\notes-sync', kind: 'interactive', status: 'idle', started_at: iso(26 * 60 * MIN) },
+  ]
+}
+
+function sampleEvents(): AppEvent[] {
+  return [
+    { id: 'e1', kind: 'sent', title: 'Claude Voice sent your message to Migrate to new router in garden-planner', text: 'Please keep the old route names working.', time: iso(24 * MIN) },
+    { id: 'e2', kind: 'reply', title: 'Migrate to new router in garden-planner replied', text: 'Done. The old names now redirect to the new routes.\n\nI added a test for each of the fourteen names. Two of them were already unused, so I marked those for removal and left them working for now.\n\nNothing is deployed yet.', time: iso(15 * MIN) },
+    { id: 'e3', kind: 'finished', title: 'Write release notes in notes-sync finished', text: 'The notes for 2.4 are ready for review.', time: iso(6 * MIN) },
+    { id: 'e4', kind: 'blocked', title: 'Fix flaky login test in orchard-api needs you', text: 'Question: Should the test use a fixed clock?\n  Option: Yes\n  Option: No', time: iso(2 * MIN) },
   ]
 }
 
@@ -177,6 +186,7 @@ export class MockTransport implements Transport {
       this.emitSettings()
       this.emitCalls()
       this.emitAgents()
+      this.emit({ type: 'events', items: sampleEvents() })
       if (this.scene === 'call' || this.scene === 'proposal') this.seedCall()
       if (this.scene === 'proposal') this.propose('Check why the login test fails on CI only and fix it if the cause is small.', 'orchard-api', 'D:\\Projects\\orchard-api', true)
       if (this.proposal) this.emit({ type: 'proposal', proposal: this.proposal })
@@ -227,6 +237,8 @@ export class MockTransport implements Transport {
         this.emit({ type: 'activity', id: 'act-1', label: 'Checking running agents', state: 'done' })
       }
     })
+    const [sentEvent, replyEvent] = sampleEvents()
+    for (const e of [sentEvent, replyEvent]) this.emit({ type: 'message', message: { ...e, call_id: this.callId, role: 'notice', final: true, interrupted: false } })
     this.emit({ type: 'activity', id: 'act-2', label: 'Looking at orchard-api', state: 'running' })
     const reply = this.put('assistant', 'Yes. I looked at the project and the test uses the system clock, so it only fails when CI runs near midnight UTC. I can propose an agent', { final: false })
     this.setState('speaking')

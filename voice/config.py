@@ -114,6 +114,14 @@ class Config:
     approve_by_voice: bool = setting(
         True, "agents", "Approve by voice", "bool",
         "A clear spoken yes starts the proposed agent or sends the message. When off, only the button does.")
+    alerts: str = setting(
+        "calls", "agents", "When a session finishes, gets stuck or replies", "choice",
+        "Always listed in the agents panel. In a call, the app waits until nobody is talking.", options=[
+            {"value": "show", "label": "Only show it"}, {"value": "calls", "label": "Say it during calls"},
+            {"value": "always", "label": "Always say it, even without a call"}])
+    alert_after_seconds: int = setting(
+        60, "agents", "Report finished work that took at least", "number",
+        "Keeps quick back-and-forth in other sessions from being announced.", min=0, max=1800, step=10, unit="s")
     refresh_seconds: int = setting(
         10, "agents", "Refresh the agents list every", "number", min=3, max=120, step=1, unit="s")
     agent_model: str = setting("claude-sonnet-5-5", "agents", "Model for new agents", "choice", options=MODELS)

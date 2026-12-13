@@ -9,10 +9,12 @@ import numpy as np
 
 from . import voices
 from .config import ROOT, Config
+from .stretch import faster
 from .turns import FRAME, SAMPLE_RATE
 
 log = logging.getLogger("voice.speech")
 MODELS = ROOT / "models"
+KOKORO_MAX_SPEED = 1.2  # no words were lost up to here; at 1.8 it lost one in ten
 MAX_HOTWORDS = 40  # Whisper has little room for these
 
 
@@ -107,8 +109,11 @@ class Synthesizer:
         self("Ready when you are.")  # the first run is slow
 
     def __call__(self, text: str) -> np.ndarray:
+        speed = self._config.speech_speed
+        # Kokoro swallows short words when it talks fast, so let it talk normally and play that faster.
+        own_speed = speed if speed <= KOKORO_MAX_SPEED else 1.0
         audio, rate = self._kokoro.create(
-            text, voice=self._config.voice, speed=self._config.speech_speed,
-            lang=voices.language(self._config.voice))
+            text, voice=self._config.voice, speed=own_speed, lang=voices.language(self._config.voice))
         assert rate == self.sample_rate
-        return np.append(audio.astype(np.float32), np.zeros(int(rate * 0.15), np.float32))
+        audio = faster(audio.astype(np.float32), rate, speed / own_speed)
+        return np.append(audio, np.zeros(int(rate * 0.15), np.float32))

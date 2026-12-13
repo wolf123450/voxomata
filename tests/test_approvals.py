@@ -146,3 +146,21 @@ def test_a_message_is_not_sent_without_a_clear_yes(agents, gate):
     message(agents, gate, "p3")
     assert "turned down" in gate.answer("No.", True)
     assert agents.launched == []
+
+
+def test_nothing_else_is_said_while_an_answer_is_expected(agents, gate):
+    agents.propose()
+    gate.proposed()
+    assert gate.asking
+    gate.question()
+    assert gate.asking
+    gate.approve("p1")  # by button, so no spoken answer will come
+    assert not gate.asking
+
+
+def test_what_was_done_is_reported(agents):
+    done = []
+    gate = engine.Approvals(Config(), lambda kind, **fields: None, carried_out=done.append)
+    message(agents, gate)
+    gate.answer("Yes.", True)
+    assert [p["state"] for p in done] == ["started"]

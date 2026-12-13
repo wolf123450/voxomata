@@ -9,7 +9,10 @@ import queue
 import sys
 import threading
 import time
+import uuid
+from collections import deque
 from dataclasses import asdict
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 import numpy as np
@@ -17,18 +20,21 @@ import numpy as np
 from bridge import agents, projects
 
 from . import history, voices
+from .alerts import Watcher, spoken_name, spoken_question
 from .approval import is_clear_no, is_clear_yes
 from .config import ROOT, Config
 from .conversation import Conversation, Hooks
 
 log = logging.getLogger("voice.engine")
+EVENTS_KEPT = 40
+ALERT_SECONDS = 600  # an alert that could not be spoken for this long is only shown
 
 TOOL_LABELS = {
     "get_status": "Checking your agents", "list_projects": "Looking through your projects",
     "project_details": "Looking at a project", "agent_details": "Checking on an agent",
     "list_files": "Looking through files", "read_file": "Reading a file", "search_files": "Searching files",
     "propose_agent": "Preparing an agent", "propose_message": "Preparing a message",
-    "find_files": "Finding files", "get_call_settings": "Checking the voice settings",
+    "find_files": "Finding files", "read_reply": "Reading the reply", "get_call_settings": "Checking the voice settings",
     "change_call_settings": "Changing the voice settings",
 }
 
@@ -40,8 +46,9 @@ class Approvals:
     after hearing it. Anything else leaves it waiting for the Approve button.
     """
 
-    def __init__(self, config: Config, emit, say=lambda text: None) -> None:
+    def __init__(self, config: Config, emit, say=lambda text: None, carried_out=lambda proposal: None) -> None:
         self._say = say
+        self._carried_out = carried_out
         self._config = config
         self._emit = emit
         self._asked: str | None = None    # proposal just read out, waiting for an answer
@@ -49,6 +56,14 @@ class Approvals:
         waiting = agents.pending()
         self._known = waiting and waiting["id"]  # so a failed attempt is not mistaken for an older proposal
         self._lock = threading.Lock()
+
+    @property
+    def asking(self) -> bool:
+        """The next words may be the answer. Nothing else may be said now, or a yes could mean something else."""
+        if self._asked is None:
+            return self._proposed
+        waiting = agents.pending()
+        return bool(waiting) and waiting["id"] == self._asked
 
     def show(self) -> None:
         if proposal := agents.pending():
@@ -94,7 +109,7 @@ class Approvals:
             result = self.approve(asked)
             if message and result["state"] == "started":
                 return (f"The user approved, and the app put the message in the inbox of {result['target']}. "
-                        "You do not know yet if it was read or acted on; agent_details can show that later.")
+                        "The app will tell you both when it answers.")
             if message:
                 return f"The user approved, but there was a problem: {result['error']}"
             if result["state"] == "started":
@@ -114,6 +129,7 @@ class Approvals:
             result = agents.launch(self._config, proposal_id)
         log.info("proposal %s: %s", proposal_id, result["state"])
         self._emit("proposal", proposal=result)
+        self._carried_out(result)
         return result
 
     def reject(self, proposal_id: str) -> None:
@@ -124,7 +140,7 @@ class Engine(Hooks):
     def __init__(self, send) -> None:
         self._send_line = send
         self.config = Config.load()
-        self.approvals = Approvals(self.config, self.emit, self._say)
+        self.approvals = Approvals(self.config, self.emit, self._say, self._record)
         self.call: history.Call | None = None
         self.conversation: Conversation | None = None
         self._streams: list = []
@@ -137,6 +153,10 @@ class Engine(Hooks):
         self._refresh = threading.Event()
         self._call_lock = threading.Lock()
         self._closing = False
+        self._events: deque[dict] = deque(maxlen=EVENTS_KEPT)  # newest last
+        self._to_say: list[dict] = []
+        self._statuses: dict[str, str] = {}
+        self._replied: dict[str, float] = {}  # session: when its reply was reported
 
     def emit(self, kind: str, **fields) -> None:
         self._send_line(json.dumps({"type": kind, **fields}, ensure_ascii=False))
@@ -147,7 +167,7 @@ class Engine(Hooks):
     # --- start-up and background work ---
 
     def run(self) -> None:
-        for target in (self._load, self._watch_status, self._watch_agents):
+        for target in (self._load, self._watch_status, self._watch_agents, self._watch_sessions, self._speak_alerts):
             threading.Thread(target=target, daemon=True).start()
 
     def _load(self) -> None:
@@ -199,6 +219,110 @@ class Engine(Hooks):
                 log.warning("could not list projects: %s", error)
             self._refresh.wait(self.config.refresh_seconds)
 
+    # --- news about other sessions ---
+
+    def _event(self, kind: str, title: str, text: str = "", when: str | None = None, new: bool = True) -> None:
+        """Something the app did or noticed. Listed in the window, and part of the call if there is one."""
+        event = {"id": uuid.uuid4().hex, "kind": kind, "title": title, "text": text,
+                 "time": when or datetime.now().astimezone().isoformat(timespec="seconds")}
+        self._events.append(event)
+        if new:
+            self.emit("event", event=event)
+            self.message({**event, "role": "notice", "final": True, "interrupted": False})
+
+    def _record(self, proposal: dict) -> None:
+        """Shows what was done because the user asked for it."""
+        ok = proposal["state"] == "started"
+        if proposal.get("kind") == "message":
+            where = f"{proposal['target']} in {proposal['project']}"
+            title = f"Claude Voice sent your message to {where}" if ok else f"Your message to {where} had a problem"
+        else:
+            title = f"Agent {'started' if ok else 'did not start'} in {proposal['project']}"
+        self._event("sent" if ok else "failed", title, proposal["task"] if ok else proposal["error"] or "")
+
+    def _watch_sessions(self) -> None:
+        for p in agents.sent_messages(self.config)[-EVENTS_KEPT // 2:]:
+            where = f"{p['target']} in {p['project']}"
+            self._event("sent", f"Claude Voice sent your message to {where}", p["task"],
+                        p.get("sent_at") or p["created_at"], new=False)
+            if p.get("reply"):
+                self._event("reply", f"{where} replied", p["reply"], p["replied_at"], new=False)
+        self._events = deque(sorted(self._events, key=lambda e: datetime.fromisoformat(e["time"])), EVENTS_KEPT)
+        self.send_events()
+        watcher = Watcher()
+        while not self._closing:
+            try:
+                self._look_for_news(watcher)
+            except Exception as error:
+                log.warning("could not check the sessions: %s", error)
+            time.sleep(4 if watcher.unsure else self.config.refresh_seconds)
+
+    def _look_for_news(self, watcher: Watcher) -> None:
+        for p in agents.check_replies(self.config):
+            self._replied[p["session"]] = time.monotonic()
+            self._event("reply", f"{p['target']} in {p['project']} replied", p["reply"])
+            name = spoken_name({"name": p["target"], "project": p["project"]})
+            self._announce(f"{name} replied.", f"{name} has answered the message the user sent it. Call read_reply to "
+                           "read the answer, then tell the user what it says in one or two short sentences.", True)
+        items = agents.watch_list(self.config)
+        self._statuses = {a["id"]: a["status"] for a in items}
+        for kind, agent in watcher.step(items, time.monotonic(), self.config.alert_after_seconds):
+            if kind == "finished" and agent["_since"] <= self._replied.get(agent["_session"], -1):
+                continue  # its reply was the news
+            self._report(kind, agent)
+
+    def _report(self, kind: str, agent: dict) -> None:
+        name, shown = spoken_name(agent), f"{agent['name']} in {agent['project']}"
+        if kind == "blocked":
+            lines = agents.waiting_lines(agent, agents.waiting_info(self.config, agent))
+            self._event(kind, f"{shown} needs you", "\n".join(lines))
+            self._announce(f"{name} needs you. {spoken_question(lines[0])}",
+                           f"The app told the user that {name} is waiting for them; agent_details has the question.",
+                           agent_id=agent["id"])
+            return
+        latest = agents.agent_digest(self.config, agent).get("latest") or ""
+        self._event(kind, f"{shown} {'finished' if kind == 'finished' else 'stopped with a problem'}", latest)
+        said = f"{name} {'has finished' if kind == 'finished' else 'stopped with a problem'}."
+        if agents.started_here(agent):
+            self._announce(said, f"{said} The user started it from this app. Call agent_details for {agent['id']}, then "
+                           "tell the user the result in one or two short sentences.", True)
+        else:
+            self._announce(said, f"The app told the user: {said} agent_details has more, if they ask.")
+
+    def _announce(self, text: str, note: str, carry_on: bool = False, agent_id: str | None = None) -> None:
+        if self.config.alerts != "show":
+            self._to_say.append({"text": text, "note": note, "carry_on": carry_on, "blocked": agent_id,
+                                 "time": time.monotonic()})
+
+    def _speak_alerts(self) -> None:
+        while not self._closing:
+            time.sleep(0.3)
+            while self._to_say and self._stale(self._to_say[0]):
+                self._to_say.pop(0)
+            if not self._to_say:
+                continue
+            item = self._to_say[0]
+            try:
+                if conversation := self.conversation:
+                    if not self.approvals.asking and conversation.speak_up(item["text"], item["note"], item["carry_on"]):
+                        log.info("told the user: %s", item["text"])
+                        self._to_say.pop(0)
+                else:
+                    self._to_say.pop(0)
+                    if self.config.alerts == "always" and self._ready:
+                        self._play(item["text"])
+            except Exception as error:
+                log.warning("could not speak an alert: %s", error)
+                if item in self._to_say:
+                    self._to_say.remove(item)
+
+    def _stale(self, item: dict) -> bool:
+        answered = item["blocked"] and self._statuses.get(item["blocked"]) != "blocked"
+        return bool(answered) or time.monotonic() - item["time"] > ALERT_SECONDS
+
+    def send_events(self) -> None:
+        self.emit("events", items=list(self._events))
+
     # --- hooks from the conversation ---
 
     def _say(self, text: str) -> None:
@@ -240,6 +364,7 @@ class Engine(Hooks):
         self.send_status(self._status[0] if self._status else "loading", again=True)
         self.send_settings()
         self.send_calls()
+        self.send_events()
         self.approvals.show()
         if self.call:
             self.emit("call", id=self.call.id, started_at=self.call.started_at, messages=self.call.messages)
@@ -360,8 +485,11 @@ class Engine(Hooks):
     def do_preview_voice(self) -> None:
         if not self._ready:
             raise ValueError("The voice is still loading.")
+        self._play("Hi, this is how I sound. Two agents are working, and one is waiting for you.")
+
+    def _play(self, text: str) -> None:
         import sounddevice as sd
-        audio = self._synthesize("Hi, this is how I sound. Two agents are working, and one is waiting for you.")
+        audio = self._synthesize(text)
         sd.play(audio * self.config.volume, self._synthesize.sample_rate,
                 device=find_device(self.config.output_device, "output"))
 
