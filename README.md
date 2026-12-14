@@ -6,7 +6,15 @@ and stops when you speak over it.
 
 ## Run
 
-Double-click `Claude Voice.cmd`.
+Double-click `Claude Voice.cmd`, or add the app to the Start menu once:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File add-shortcut.ps1
+```
+
+Then open Start, type "Claude Voice", right-click it and choose **Pin to taskbar**. If the app is already open, a click on
+the icon brings its window to the front. A rebuild keeps the shortcut and the pin. If you move this folder, unpin the app,
+run the command again and pin it again.
 
 First-time setup needs `uv`, Node, Rust, an NVIDIA GPU, and the Claude Code CLI installed and signed in:
 
