@@ -1,5 +1,6 @@
 """Starting sessions, talking to them, and noticing what they say. A fake claude command stands in for the real one."""
 import json
+import os
 import time
 
 import pytest
@@ -361,3 +362,77 @@ def test_old_records_are_dropped(box, monkeypatch):
     for n in range(5):
         records.new("message", text=str(n))
     assert [r["text"] for r in records.every()] == ["2", "3", "4"]
+
+
+# --- pictures for sessions ---
+
+
+@pytest.fixture
+def shot(monkeypatch):
+    """screen.take without the real screen. Returns what it was asked for."""
+    asked = []
+
+    def take(config, what="", part="", record=True):
+        asked.append((what, record))
+        return "main.py - Editor (Code)", b"\xff\xd8picture"
+
+    monkeypatch.setattr(actions.screen, "take", take)
+    return asked
+
+
+def saved(folder):
+    return sorted((folder / ".claude" / "voice-screenshots").glob("*.jpg"))
+
+
+def test_a_picture_goes_with_a_message(box, shot):
+    ready(box)
+    r = actions.send(load_config(), "dispatcher", "Look at this error.", screenshot="window")
+    (picture,) = saved(box.roots / "alpha")
+    assert picture.read_bytes() == b"\xff\xd8picture" and shot == [("", False)]
+    assert (picture.parent / ".gitignore").read_text(encoding="utf-8").splitlines()[-1] == "*"
+    sent = box.calls()[0]["sent"]["message"]
+    assert sent.startswith(f"[{actions.TAG}]\n\nLook at this error.\n\n[The user sent a screenshot of main.py - Editor")
+    assert str(picture) in sent and "Read" in sent
+    assert r["screenshot"] == "main.py - Editor (Code)" and r["text"] == "Look at this error."
+    assert [x["kind"] for x in records.every()] == ["message"]  # the message tells of the picture
+
+
+def test_a_picture_goes_with_an_answer_and_a_new_session(box, shot):
+    r = start(box, screenshot="Fire Fox")
+    assert shot == [("Fire Fox", False)] and r["screenshot"]
+    assert str(saved(box.roots / "alpha")[0]) in box.calls()[-1]["argv"][-1]
+    set_agents(box, listed(box, "blocked"))
+    actions.send(load_config(), "look around", "Like this.", screenshot="screen")
+    assert shot[-1] == ("screen", False) and "screenshot" in box.calls()[-1]["argv"][-1]
+
+
+def test_no_picture_unless_asked_and_allowed(box, shot):
+    ready(box)
+    actions.send(load_config(), "dispatcher", "Hello")
+    assert not shot and "screenshot" not in box.calls()[0]["sent"]["message"]
+    box.set_config(allow_screenshots=False)
+    with pytest.raises(BridgeError, match="turned off"):
+        actions.send(load_config(), "dispatcher", "Hello", screenshot="window")
+    assert len(box.calls()) == 1 and records.every()[-1]["state"] == "failed"
+
+
+def test_no_picture_is_taken_for_a_session_that_cannot_get_it(box, shot):
+    ready(box, pid=None)
+    with pytest.raises(BridgeError, match="not open"):
+        actions.send(load_config(), "dispatcher", "Hello", screenshot="window")
+    assert not shot and not saved(box.roots / "alpha")
+
+
+def test_old_pictures_are_deleted(tmp_path):
+    from bridge import screen
+    first = screen.save_for_session(str(tmp_path), b"one")
+    os.utime(first, (time.time() - 8 * 86400,) * 2)
+    second = screen.save_for_session(str(tmp_path), b"two")
+    assert not first.exists() and second.read_bytes() == b"two"
+
+
+def test_updates_tell_of_the_picture(box, shot):
+    from voice.engine import describe_action
+    ready(box)
+    r = actions.send(load_config(), "dispatcher", "See.", screenshot="window")
+    assert "With a picture of main.py - Editor (Code)" in describe_action(r)[2]

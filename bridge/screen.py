@@ -9,8 +9,11 @@ import ctypes
 import fnmatch
 import io
 import re
+import secrets
+import time
 from ctypes import wintypes
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageGrab
@@ -26,6 +29,8 @@ SMALLEST = 40  # pixels: anything smaller is a helper window
 OWN_APP = "claude-voice"
 SYSTEM_TITLES = {"Program Manager", "NVIDIA GeForce Overlay", "Windows Input Experience"}
 PARTS = ("top", "bottom", "left", "right", "middle")
+SESSION_FOLDER = (".claude", "voice-screenshots")  # in the session's own folder, so it can read them without asking
+KEEP_DAYS = 7
 
 
 @dataclass(frozen=True)
@@ -213,8 +218,9 @@ def open_windows(config: Config) -> list[str]:
     return [label(w) + (", minimized" if w.minimized else "") for w in windows() if w.listed and not is_private(config, w)]
 
 
-def take(config: Config, what: str = "", part: str = "") -> tuple[str, bytes]:
-    """What it shows, and a JPEG. what: empty for the window in front, "screen", "all screens" or a window's name."""
+def take(config: Config, what: str = "", part: str = "", record: bool = True) -> tuple[str, bytes]:
+    """What it shows, and a JPEG. what: empty for the window in front, "screen", "all screens" or a window's name.
+    record: False when the picture goes to a session, because the message's record tells of it."""
     if not config.allow_screenshots:
         raise BridgeError("Looking at the screen is turned off in the settings.")
     wanted = " ".join((what or "").casefold().split())
@@ -235,5 +241,29 @@ def take(config: Config, what: str = "", part: str = "") -> tuple[str, bytes]:
     picture.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
     data = io.BytesIO()
     picture.convert("RGB").save(data, "JPEG", quality=85)
-    records.new("screenshot", "started", target=shown + (f", {part}" if part.strip() else ""), project="", text="")
+    if record:
+        records.new("screenshot", "started", target=shown + (f", {part}" if part.strip() else ""), project="", text="")
     return shown, data.getvalue()
+
+
+def save_for_session(folder: str, picture: bytes) -> Path:
+    """Put a picture where a session that works in `folder` can open it. Git ignores the folder, and pictures older than
+    KEEP_DAYS are deleted. Returns the file."""
+    place = Path(folder, *SESSION_FOLDER)
+    try:
+        place.mkdir(parents=True, exist_ok=True)
+        ignore = place / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("# Screenshots that the voice app sent to sessions\n*\n", encoding="utf-8")
+        old = time.time() - KEEP_DAYS * 86400
+        for f in place.glob("*.jpg"):
+            try:
+                if f.stat().st_mtime < old:
+                    f.unlink()
+            except OSError:
+                pass
+        path = place / f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}.jpg"
+        path.write_bytes(picture)
+    except OSError:
+        raise BridgeError("I could not save the picture in that session's folder.") from None
+    return path

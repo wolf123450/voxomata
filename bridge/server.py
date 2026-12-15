@@ -276,24 +276,30 @@ def search_files(query: str, project: str = "", path: str = "") -> str:
 
 
 @safe
-def start_session(project: str, task: str, name: str, app: str = "") -> str:
+def start_session(project: str, task: str, name: str, app: str = "", screenshot: str = "") -> str:
     """Start a Claude Code session in a project, at once, with the user's normal Claude settings.
     task: the user's own words, not reworded. name: two to four words about the task, to say aloud and find it in lists.
-    app: terminal or desktop, only if the user said which; else leave it empty."""
-    r = actions.start(load_config(), project, task, app, name)
+    app: terminal or desktop, only if the user said which; else leave it empty.
+    screenshot: only if the user asks to send what they see with it. "window" for the window they are using, part of a
+    window's title or its program, "screen" or "all screens". The session gets the picture as a file. Else leave it empty."""
+    r = actions.start(load_config(), project, task, app, name, screenshot)
     later = " It opens in the desktop app when it finishes." if r["desktop"] else ""
+    later += f" It got a picture of {r['screenshot']}." if r.get("screenshot") else ""
     return (f"Started in {r['project']}. Its id is {r['agent_id']}, for agent_details and send_to_session.{later} "
             "The app will tell you when it asks something or finishes.")
 
 
 @safe
-def send_to_session(agent: str, words: str, feedback: str = "") -> str:
+def send_to_session(agent: str, words: str, feedback: str = "", screenshot: str = "") -> str:
     """Send the user's words to a session, at once: an instruction, a question, or the answer to what it asked.
     agent: its name, project or id. words: what the user said, not reworded, as long as it needs to be.
     feedback: only if words is the summary of their comments that the user has just confirmed: what the list is about, as
-    in keep_feedback. The session then treats it as observations and waits for their go-ahead. Else leave it empty."""
-    r = actions.send(load_config(), agent, words, feedback)
-    return f"Sent to {r['target']} in {r['project']}. The app will tell you when it answers."
+    in keep_feedback. The session then treats it as observations and waits for their go-ahead. Else leave it empty.
+    screenshot: only if the user asks to send what they see with it. "window" for the window they are using, part of a
+    window's title or its program, "screen" or "all screens". The session gets the picture as a file. Else leave it empty."""
+    r = actions.send(load_config(), agent, words, feedback, screenshot)
+    picture = f", with a picture of {r['screenshot']}" if r.get("screenshot") else ""
+    return f"Sent to {r['target']} in {r['project']}{picture}. The app will tell you when it answers."
 
 
 @safe

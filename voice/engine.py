@@ -56,7 +56,9 @@ def describe_action(record: dict) -> tuple[str, str, str]:
         "desktop": (f"Opened {where} in the desktop app", f"Could not open {where} in the desktop app"),
     }[record["kind"]]
     if record["state"] == "started":
-        return "sent", done, record["text"]
+        picture = record.get("screenshot")
+        return "sent", done, record["text"] + (f"\n\nWith a picture of {picture}, saved in that folder for the session."
+                                               if picture else "")
     return "failed", problem, "\n\n".join(t for t in (record["error"], record["text"]) if t)
 
 

@@ -92,6 +92,9 @@ Three tools act at once, without asking the user: `start_session`, `send_to_sess
 record in `data/actions/`, because the MCP server is a separate process. The engine turns every record into an Event.
 
 `take_screenshot` (`bridge/screen.py`) leaves a record too, with the window's title as `target` and no picture.
+`start_session` and `send_to_session` take an optional `screenshot` argument. Then the bridge takes a picture without its own
+record, saves it in `<session folder>/.claude/voice-screenshots/` and adds its path to the message. The `start` or `message`
+record holds what the picture shows in `screenshot`, or `""`.
 
 **Record:** `{id, kind, state, error, project, folder, target, agent_id, session, text, created_at, ...}`. `kind`:
 `start`, `message`, `desktop`, `screenshot`. `state`: `starting`, `started`, `failed`.

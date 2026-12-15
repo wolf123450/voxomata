@@ -121,6 +121,8 @@ to go on with it, get the comments with list_memory. If they do not want it any 
 SCREEN_ON = """\
 - When the user asks you to look at something on their screen, or asks about what they see there, take a screenshot. Never \
 take one for another reason. Do not read out passwords, codes or other secrets in it, and do not send them anywhere.
+- When the user asks to show a session what they see, give send_to_session or start_session the screenshot argument. \
+The session gets its own picture. Do this only when they ask for it.
 """
 MESSAGES_OFF = "You cannot talk to sessions in this call. The user has turned that off in settings.\n"
 AGENTS_OFF = "You cannot start sessions in this call. The user has turned that off in settings.\n"

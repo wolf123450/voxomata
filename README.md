@@ -47,7 +47,7 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 - "I'm looking at the new page. The title is too small…" collects your feedback until you are done. See below.
 - "Remember that…", "forget that", "what do you remember?" See below.
 - "Search the web for…"
-- "Look at my screen. What does this error mean?" See below.
+- "Look at my screen. What does this error mean?", "Send the Dispatcher a screenshot of this." See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
 - "Start a session in *project* and have it…" starts one. See below.
 
@@ -89,6 +89,12 @@ name a window, or ask for the whole screen or all screens. It looks only when yo
 - The picture goes to Anthropic, with everything that is readable in it. This app keeps no copy, but Claude Code keeps
   it in its history of the call. Updates lists each picture.
 - Some apps, such as protected video, come out black.
+
+**Show a session what you see.** Say "tell the Dispatcher this button is wrong, and send it my screen", or "start a session in
+*project* to fix this error, with a screenshot". The app takes its own picture of the window in use, a named window or the
+screen, with the same rules as above. It saves the picture in the session's folder, in `.claude/voice-screenshots/`, and the
+message gives the session its path. A file there is ignored by git, and is deleted after seven days. The session opens it with
+its Read tool, so the picture goes to Anthropic in that session as well. Updates shows which message had a picture.
 
 ## Alerts
 
