@@ -1,7 +1,7 @@
 <template>
   <TitleBar />
   <header class="appbar">
-    <button type="button" class="icon-btn btn-ghost" :aria-label="ui.sidebarOpen ? 'Hide calls list' : 'Show calls list'" :aria-pressed="ui.sidebarOpen" title="Calls (Ctrl+B)" @click="ui.toggleSidebar()">
+    <button type="button" class="icon-btn btn-ghost" :aria-label="ui.sidebarOpen ? 'Hide calls list' : 'Show calls list'" :aria-pressed="ui.sidebarOpen" :title="`Calls (${keys('Ctrl+B')})`" @click="ui.toggleSidebar()">
       <AppIcon :path="mdiMenu" :size="18" />
     </button>
     <span class="brand"><img :src="appIcon" width="22" height="22" alt="" /> Claude Voice</span>
@@ -17,10 +17,10 @@
     <button type="button" class="icon-btn btn-ghost" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (F1)" @click="ui.helpOpen = true">
       <AppIcon :path="mdiKeyboardOutline" :size="17" />
     </button>
-    <button type="button" class="icon-btn btn-ghost" :class="{ on: ui.view === 'settings' }" aria-label="Settings" :aria-pressed="ui.view === 'settings'" title="Settings (Ctrl+,)" @click="ui.toggleSettings()">
+    <button type="button" class="icon-btn btn-ghost" :class="{ on: ui.view === 'settings' }" aria-label="Settings" :aria-pressed="ui.view === 'settings'" :title="`Settings (${keys('Ctrl+,')})`" @click="ui.toggleSettings()">
       <AppIcon :path="mdiCogOutline" :size="18" />
     </button>
-    <button type="button" class="icon-btn btn-ghost agents-btn" :aria-label="`${ui.agentsOpen ? 'Hide' : 'Show'} agents panel${agents.blockedCount ? `, ${agents.blockedCount} blocked` : ''}`" :aria-pressed="ui.agentsOpen" title="Agents (Ctrl+J)" @click="ui.toggleAgents()">
+    <button type="button" class="icon-btn btn-ghost agents-btn" :aria-label="`${ui.agentsOpen ? 'Hide' : 'Show'} agents panel${agents.blockedCount ? `, ${agents.blockedCount} blocked` : ''}`" :aria-pressed="ui.agentsOpen" :title="`Agents (${keys('Ctrl+J')})`" @click="ui.toggleAgents()">
       <AppIcon :path="mdiRobotOutline" :size="18" />
       <span v-if="agents.blockedCount" class="pip" aria-hidden="true">{{ agents.blockedCount }}</span>
     </button>
@@ -61,6 +61,7 @@ import { useAgentsStore } from '@/stores/agents'
 import { createTransport, isTauri } from '@/transport'
 import { syncWindowIcon } from '@/utils/windowIcon'
 import { useShortcuts } from '@/utils/shortcuts'
+import { keys } from '@/utils/platform'
 import { useTranscript } from '@/utils/transcript'
 import { createContextMenuResolver } from '@/utils/contextMenu'
 
@@ -89,8 +90,8 @@ function closeOverlays() {
 function openCopyMenu(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
   ui.showContextMenu(Math.max(8, r.right - 220), r.bottom + 4, [
-    { type: 'action', label: 'Copy conversation', shortcut: 'Ctrl+Shift+Y', callback: () => tr.copyConversation('text') },
-    { type: 'action', label: 'Copy as Markdown', shortcut: 'Ctrl+Shift+M', callback: () => tr.copyConversation('markdown') },
+    { type: 'action', label: 'Copy conversation', shortcut: keys('Ctrl+Shift+Y'), callback: () => tr.copyConversation('text') },
+    { type: 'action', label: 'Copy as Markdown', shortcut: keys('Ctrl+Shift+M'), callback: () => tr.copyConversation('markdown') },
     { type: 'separator' },
     { type: 'action', label: 'Export to a file…', callback: () => tr.exportConversation() },
   ])

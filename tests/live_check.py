@@ -70,7 +70,7 @@ def say(*parts):
     chunks = []
     for part in parts:
         if isinstance(part, str):
-            audio, rate = synthesize._kokoro.create(part, voice="am_michael")
+            audio, rate = synthesize.backend.speak(part, "am_michael", 1.0, "en-us")
             count = int(len(audio) * SAMPLE_RATE / rate)
             chunks.append(np.interp(np.linspace(0, len(audio) - 1, count), np.arange(len(audio)), audio))
         else:

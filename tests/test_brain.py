@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from voice.claude_cli import SIGN_IN_GATEWAY, UNREACHABLE
 from voice.brain import SIGN_IN, SIGN_IN_BUSY, Brain, claude_command, explain, system_prompt
 from voice.config import Config
 
@@ -85,6 +86,23 @@ def test_a_new_sign_in_is_picked_up_without_a_new_call(run):
     run.brain.ask("pid", 3)
     wait(lambda: run.done == [1, 3])
     assert run.text[1] != run.text[3]  # a new process reads the new sign-in
+
+
+@pytest.mark.parametrize("problem, message", [("wrong key", SIGN_IN_GATEWAY), ("no network", UNREACHABLE)])
+def test_a_gateway_problem_is_reported_while_claude_still_tries(run, monkeypatch, problem, message):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://llm.example.test")
+    run.brain.ask(problem, 1)
+    wait(lambda: run.errors)
+    run.brain.ask("hi", 2)
+    wait(lambda: run.done == [2])
+    [(turn, shown)] = run.errors
+    assert turn == 1 and shown.startswith(message) and run.text == {2: "echo hi"}
+
+
+def test_retries_with_a_claude_account_are_left_to_claude(run):
+    run.brain.ask("wrong key", 1)
+    wait(lambda: run.text.get(1))
+    assert run.errors == []
 
 
 def test_only_sign_in_problems_are_reworded():

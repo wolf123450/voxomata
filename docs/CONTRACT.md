@@ -6,9 +6,11 @@ voice/   Python engine. Microphone, speech models, the Claude conversation, sett
 bridge/  Python tools Claude can use in a call: projects, files, the screen, and starting and talking to sessions.
 ```
 
-- `app/` starts `.venv\Scripts\python.exe -u -m voice.engine` in the repository root and exchanges one JSON
+- `app/` starts `.venv\Scripts\python.exe -u -m voice.engine` (`.venv/bin/python` on a Mac) in the repository root and exchanges one JSON
   object per line over stdin and stdout (UTF-8). stderr is log text. When stdin closes, the engine ends.
 - The engine starts `claude -p` with web search and two MCP servers: `bridge.server`, and `voice.tools` for the voice settings.
+- `voice/claude_cli.py` finds `claude` and makes the environment for every Claude process, with the provider or gateway from the
+  user's Claude settings. `voice/platforms.py` says what each system can do. `voice/backends.py` has the speech engines.
 - The engine also imports `bridge` directly, for the agents list and to notice what sessions say.
 
 ## Engine to app
@@ -49,8 +51,10 @@ A settings field is `{key, label, type, help, value, default, applies, ...}`:
 | `bool` | |
 | `number` | `min`, `max`, `step`, optional `unit` |
 | `text` | optional `multiline` |
-| `choice` | `options`: `{value, label}`. `value` may be null |
+| `choice` | `options`: `{value, label}`. `value` may be null. `custom: true` means that the user can also type a value |
 | `list` | strings. `folders: true` means offer a folder picker |
+
+Settings that do nothing on the current system are left out.
 
 `applies: "next_call"` means a running call keeps the old value. Say so in the app.
 
@@ -112,6 +116,24 @@ for a go-ahead. The record has `feedback` as well. Collecting and confirming are
 
 Resuming a session that still runs makes Claude Code start a copy. The app stops that copy and reports the problem.
 A session that was moved to the desktop app is not listed, and cannot get messages, until the user types there.
+
+## Providers
+
+A Claude process gets the environment of the engine, without what a surrounding Claude Code session left in it. Added to that
+are the provider's variables from the `env` block of the user's Claude settings, because the conversation and the delivery of
+messages run with `--setting-sources ""`. A key helper and `modelOverrides` go to those two in `data/provider-settings.json`
+with `--settings`. `redact()` takes keys out of everything that is logged or shown.
+
+With a gateway or key, Claude Code tries a wrong key or a missing network again for minutes. `Brain` reports it after a few seconds.
+
+## On a Mac
+
+There are no screenshots and no "open in the desktop app": the tools, arguments, instructions and settings for them are left
+out. Speech recognition is MLX Whisper, which has no beam search, hotwords or voice filter. The words go into its prompt, and
+`speech_only()` removes silence with Silero VAD first. All MLX work runs on one thread, because MLX arrays belong to a thread.
+The engine is the leader of a process group, which the app ends when it stops the engine.
+
+A speech server on another computer would be a new class in `voice/backends.py`, with a line in `RECOGNIZERS` or `SPEAKERS`.
 
 ## Memory
 

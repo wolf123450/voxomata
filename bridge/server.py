@@ -6,6 +6,8 @@ The engine shows each action under Updates, and each picture that take_screensho
 from __future__ import annotations
 
 import functools
+import inspect
+import re
 from datetime import datetime
 from pathlib import Path
 import logging
@@ -15,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
+
+from voice import platforms
 
 from . import actions, agents, files, projects, screen, transcripts
 from .common import BridgeError, ago, key, load_config, shown_path
@@ -330,17 +334,33 @@ def take_screenshot(what: str = "", part: str = ""):
             "short sentences. If the text is too small to read, take one part."]
 
 
+def without(fn, *names: str):
+    """The tool without these arguments, for a system that cannot do what they ask for. Each must be optional, and its
+    description must start on its own line and end where the next one starts."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        return fn(*args, **kwargs)
+    signature = inspect.signature(fn, eval_str=True)
+    run.__signature__ = signature.replace(parameters=[p for p in signature.parameters.values() if p.name not in names])
+    for name in names:
+        run.__doc__ = re.sub(rf"\n +{name}: .*?(?=\n +\w+: |\Z)", "", run.__doc__, flags=re.S)
+    return run
+
+
 def build() -> FastMCP:
     try:
         config = load_config()
     except BridgeError:
         return mcp
+    missing = [name for name, there in (("app", platforms.desktop_app()), ("screenshot", platforms.screenshots())) if not there]
     if config.allow_agents:
-        mcp.tool(annotations=ACTS)(start_session)
-        mcp.tool(annotations=ACTS)(open_in_desktop)
+        mcp.tool(annotations=ACTS)(without(start_session, *missing) if missing else start_session)
+        if platforms.desktop_app():
+            mcp.tool(annotations=ACTS)(open_in_desktop)
     if config.allow_messages:
-        mcp.tool(annotations=ACTS)(send_to_session)
-    if config.allow_screenshots:
+        no_picture = [name for name in missing if name == "screenshot"]
+        mcp.tool(annotations=ACTS)(without(send_to_session, *no_picture) if no_picture else send_to_session)
+    if config.can_see_screen:
         mcp.tool(annotations=READ_ONLY)(list_windows)
         mcp.tool(annotations=READ_ONLY, structured_output=False)(take_screenshot)
     return mcp

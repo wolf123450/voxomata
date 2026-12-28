@@ -25,7 +25,7 @@ export class TauriTransport implements Transport {
     await invoke('engine_send', { line: JSON.stringify(msg) })
   }
 
-  /** Flashes the taskbar button. Windows does nothing if the window already has the focus. */
+  /** Flashes the taskbar button, or bounces the Dock icon once. Does nothing if the window already has the focus. */
   async alert() {
     const { getCurrentWindow, UserAttentionType } = await import('@tauri-apps/api/window')
     await getCurrentWindow().requestUserAttention(UserAttentionType.Informational)

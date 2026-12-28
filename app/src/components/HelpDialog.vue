@@ -9,7 +9,7 @@
         <dl>
           <template v-for="s in SHORTCUTS" :key="s.keys">
             <dt>{{ s.label }}</dt>
-            <dd><kbd v-for="k in s.keys.split('+')" :key="k">{{ k }}</kbd></dd>
+            <dd><kbd v-for="k in keys(s.keys).split('+')" :key="k">{{ k }}</kbd></dd>
           </template>
         </dl>
         <p class="hint">Enter in the message box sends.</p>
@@ -24,6 +24,7 @@ import { mdiClose } from '@mdi/js'
 import { useUIStore } from '@/stores/ui'
 import { useFocusTrap } from '@/utils/useFocusTrap'
 import { SHORTCUTS } from '@/utils/shortcuts'
+import { keys } from '@/utils/platform'
 
 const ui = useUIStore()
 const dialog = ref<HTMLElement | null>(null)

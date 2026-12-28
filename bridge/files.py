@@ -157,7 +157,7 @@ def find(config: Config, where: list[projects.Project], name: str) -> str:
     if not found:
         return f"No file or folder with a name like that in {place}.{cut}"
     more = f" Best {MAX_FOUND} shown." if len(found) > MAX_FOUND else ""
-    rows = [shown_path(path) + ("\\" if is_dir else "") for _, _, _, path, is_dir in found[:MAX_FOUND]]
+    rows = [shown_path(path) + (os.sep if is_dir else "") for _, _, _, path, is_dir in found[:MAX_FOUND]]
     return f"{UNTRUSTED}\n{len(found)} found in {place}.{more}{cut}\n" + "\n".join(rows)
 
 

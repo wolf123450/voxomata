@@ -44,7 +44,7 @@ function buildSettings(): SettingGroup[] {
     },
     {
       id: 'claude', label: 'Claude', fields: [
-        { key: 'model', label: 'Model for the conversation', type: 'choice', help: '', value: 'claude-sonnet-5-5', default: 'claude-sonnet-5-5', applies: 'next_call', options: model },
+        { key: 'model', label: 'Model for the conversation', type: 'choice', help: '', value: 'claude-sonnet-5-5', default: 'claude-sonnet-5-5', applies: 'next_call', options: model, custom: true },
         { key: 'instructions', label: 'Extra instructions', type: 'text', multiline: true, help: 'Anything Claude should always know or do in calls.', value: '', default: '', applies: 'next_call' },
       ],
     },
@@ -65,7 +65,7 @@ function buildSettings(): SettingGroup[] {
         { key: 'allow_agents', label: 'Let Claude start sessions', type: 'bool', help: "They start as soon as you ask, with your own Claude settings and the project's.", value: true, default: true, applies: 'next_call' },
         { key: 'allow_messages', label: 'Let Claude talk to sessions', type: 'bool', help: 'Your words are sent as soon as you ask. Updates shows exactly what was sent.', value: true, default: true, applies: 'next_call' },
         { key: 'start_in', label: 'Where new sessions go', type: 'choice', help: '', value: 'terminal', default: 'terminal', applies: 'now', options: [{ value: 'terminal', label: 'Terminal (claude agents)' }, { value: 'desktop', label: 'Claude desktop app' }] },
-        { key: 'session_model', label: 'Model for new sessions', type: 'choice', help: '', value: null, default: null, applies: 'now', options: [{ value: null, label: 'As in your Claude settings' }, ...model] },
+        { key: 'session_model', label: 'Model for new sessions', type: 'choice', help: '', value: null, default: null, applies: 'now', options: [{ value: null, label: 'As in your Claude settings' }, ...model], custom: true },
       ],
     },
   ]

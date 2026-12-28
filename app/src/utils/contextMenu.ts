@@ -1,6 +1,7 @@
 import { useCallsStore } from '@/stores/calls'
 import { useUIStore, type MenuItem } from '@/stores/ui'
 import { copyText } from './clipboard'
+import { keys } from './platform'
 import { useTranscript } from './transcript'
 
 function insertAtCursor(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -26,18 +27,18 @@ export function createContextMenuResolver() {
       const sel = field.value.substring(field.selectionStart ?? 0, field.selectionEnd ?? 0)
       if (sel) {
         items.push(
-          { type: 'action', label: 'Cut', shortcut: 'Ctrl+X', callback: () => { copyText(sel); insertAtCursor(field, '') } },
-          { type: 'action', label: 'Copy', shortcut: 'Ctrl+C', callback: () => { copyText(sel) } },
+          { type: 'action', label: 'Cut', shortcut: keys('Ctrl+X'), callback: () => { copyText(sel); insertAtCursor(field, '') } },
+          { type: 'action', label: 'Copy', shortcut: keys('Ctrl+C'), callback: () => { copyText(sel) } },
         )
       }
       items.push({
-        type: 'action', label: 'Paste', shortcut: 'Ctrl+V',
-        callback: async () => { try { insertAtCursor(field, await navigator.clipboard.readText()) } catch { ui.notify('Paste with Ctrl+V instead', 'info') } },
+        type: 'action', label: 'Paste', shortcut: keys('Ctrl+V'),
+        callback: async () => { try { insertAtCursor(field, await navigator.clipboard.readText()) } catch { ui.notify(`Paste with ${keys('Ctrl+V')} instead`, 'info') } },
       })
       return items
     }
 
-    if (selected) items.push({ type: 'action', label: 'Copy selection', shortcut: 'Ctrl+C', callback: () => { copyText(selected) } })
+    if (selected) items.push({ type: 'action', label: 'Copy selection', shortcut: keys('Ctrl+C'), callback: () => { copyText(selected) } })
 
     const msgEl = target.closest('[data-message-id]') as HTMLElement | null
     if (msgEl) {
@@ -47,8 +48,8 @@ export function createContextMenuResolver() {
     if (msgEl || target.closest('.transcript')) {
       if (tr.hasContent.value) {
         items.push(
-          { type: 'action', label: 'Copy conversation', shortcut: 'Ctrl+Shift+Y', callback: () => tr.copyConversation('text') },
-          { type: 'action', label: 'Copy conversation as Markdown', shortcut: 'Ctrl+Shift+M', callback: () => tr.copyConversation('markdown') },
+          { type: 'action', label: 'Copy conversation', shortcut: keys('Ctrl+Shift+Y'), callback: () => tr.copyConversation('text') },
+          { type: 'action', label: 'Copy conversation as Markdown', shortcut: keys('Ctrl+Shift+M'), callback: () => tr.copyConversation('markdown') },
         )
       }
     }

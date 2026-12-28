@@ -19,13 +19,18 @@ import numpy as np
 from bridge import actions, agents, projects, records
 from bridge.common import data_dir
 
-from . import history, memory, voices
+from . import history, memory, platforms, voices
 from .alerts import Watcher, spoken_name, spoken_question
+from .claude_cli import adopt_login_shell
 from .config import ROOT, Config
 from .conversation import Conversation, Hooks
+from .turns import SAMPLE_RATE
 from .updates import Updates
 
 log = logging.getLogger("voice.engine")
+SILENT_SECONDS = 4  # of nothing but zeros from the microphone. macOS sends those when it does not allow the app to listen
+NO_MICROPHONE = ("The microphone gives no sound at all. Allow Claude Voice under System Settings, Privacy & Security, Microphone, "
+                 "then restart the app. If it is allowed, choose another microphone in the settings.")
 ALERT_SECONDS = 600  # an alert that could not be spoken for this long is only shown
 
 TOOL_LABELS = {
@@ -364,7 +369,7 @@ class Engine(Hooks):
     def do_start_call(self) -> None:
         from .brain import Brain
         from .player import Player
-        from .turns import FRAME, SAMPLE_RATE, TurnDetector
+        from .turns import FRAME, TurnDetector
 
         with self._call_lock:
             if self.conversation:
@@ -418,7 +423,14 @@ class Engine(Hooks):
             log.info("call started")
 
     def _listen(self, conversation: Conversation, frames: queue.Queue) -> None:
+        silent = 0  # samples since the start of the call, until the first sound
         while (frame := frames.get()) is not None:
+            if silent is not None and platforms.is_mac():
+                silent = None if frame.any() else silent + len(frame)
+                if silent and silent >= SILENT_SECONDS * SAMPLE_RATE:
+                    silent = None
+                    log.warning("the microphone sends only zeros")
+                    self.error(NO_MICROPHONE)
             try:
                 self._level = float(np.sqrt(np.mean(frame ** 2)))
                 conversation.feed(frame)
@@ -534,7 +546,7 @@ def device_options(direction: str, current: str | None) -> list[dict]:
     except Exception:
         log.exception("could not list audio devices")
         names = []
-    options = [{"value": None, "label": "Windows default"}] + [{"value": n, "label": n} for n in dict.fromkeys(names)]
+    options = [{"value": None, "label": f"{platforms.name()} default"}] + [{"value": n, "label": n} for n in dict.fromkeys(names)]
     if current and current not in names:
         options.append({"value": current, "label": f"{current} (not connected)"})
     return options
@@ -550,9 +562,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s", handlers=[
         RotatingFileHandler(logs / "voice.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8"),
         logging.StreamHandler(sys.stderr)])
-    for noisy in ("faster_whisper", "phonemizer"):
+    for noisy in ("faster_whisper", "phonemizer", "numba"):
         logging.getLogger(noisy).setLevel(logging.ERROR)
 
+    adopt_login_shell()
     lock = threading.Lock()
 
     def send(line: str) -> None:

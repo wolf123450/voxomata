@@ -4,7 +4,6 @@ Speaks docs/CONTRACT.md on stdin/stdout. Only debug builds of the app start it, 
 environment variable CLAUDE_VOICE_FAKE=1 is set. Settings come from voice/config.py (in memory only:
 nothing is saved). All names and texts are invented.
 """
-import importlib.util
 import json
 import random
 import sys
@@ -36,19 +35,16 @@ def later(seconds: float, fn) -> None:
 
 
 def load_config():
-    path = ROOT / "voice" / "config.py"
-    spec = importlib.util.spec_from_file_location("fake_voice_config", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["fake_voice_config"] = module  # dataclasses need this
-    spec.loader.exec_module(module)
-    return module.Config()
+    sys.path.insert(0, str(ROOT))
+    from voice.config import Config
+    return Config()
 
 
 config = load_config()
 OPTIONS = {
     "voices": [{"value": "af_heart", "label": "Heart"}, {"value": "am_adam", "label": "Adam"}],
-    "input_devices": [{"value": None, "label": "Windows default"}, {"value": "usb", "label": "USB headset"}],
-    "output_devices": [{"value": None, "label": "Windows default"}, {"value": "usb", "label": "USB headset"}],
+    "input_devices": [{"value": None, "label": "System default"}, {"value": "usb", "label": "USB headset"}],
+    "output_devices": [{"value": None, "label": "System default"}, {"value": "usb", "label": "USB headset"}],
 }
 
 state = "loading"

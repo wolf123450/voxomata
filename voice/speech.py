@@ -1,30 +1,18 @@
-"""The local speech models. No audio leaves this machine."""
+"""The local speech models. No audio leaves this machine. What differs by hardware is in backends.py."""
 import logging
-import os
-import site
-from functools import cache
-from pathlib import Path
+import time
 
 import numpy as np
 
-from . import voices
-from .config import ROOT, Config
+from . import backends, voices
+from .backends import MODELS
+from .config import Config
 from .stretch import faster
 from .turns import FRAME, SAMPLE_RATE
 
 log = logging.getLogger("voice.speech")
-MODELS = ROOT / "models"
 KOKORO_MAX_SPEED = 1.2  # no words were lost up to here; at 1.8 it lost one in ten
 MAX_HOTWORDS = 40  # Whisper has little room for these
-
-
-@cache
-def _add_cuda_dlls() -> None:
-    """Let CTranslate2 and ONNX Runtime find the CUDA libraries that pip installed in this environment."""
-    for packages in site.getsitepackages():
-        for folder in Path(packages, "nvidia").glob("*/bin"):
-            os.add_dll_directory(str(folder))
-            os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ['PATH']}"
 
 
 def _cpu_session(name: str):
@@ -78,42 +66,38 @@ class EndOfTurn:
 
 class Transcriber:
     def __init__(self, config: Config) -> None:
-        _add_cuda_dlls()
-        from faster_whisper import WhisperModel
         self._config = config
         self.extra_words: list[str] = []  # project names
-        self._model = WhisperModel(str(MODELS / "whisper-turbo"), device="cuda", compute_type="float16")
-        self(np.zeros(SAMPLE_RATE, np.float32))  # the first run is slow
+        self.name = backends.recognizer_name()
+        started = time.monotonic()
+        self._backend = backends.RECOGNIZERS[self.name](VoiceActivity)
+        log.info("speech recognition (%s) loaded in %.1fs", self.name, time.monotonic() - started)
 
     def __call__(self, audio: np.ndarray) -> str:
-        segments, _ = self._model.transcribe(
-            audio, language=self._config.language, beam_size=5, condition_on_previous_text=False,
-            vad_filter=True,  # stops Whisper inventing "Thank you." from silence
-            hotwords=", ".join([*self._config.vocabulary, *self.extra_words][:MAX_HOTWORDS]) or None)
-        return " ".join(s.text.strip() for s in segments).strip()
+        started = time.monotonic()
+        text = self._backend.recognize(audio, self._config.language,
+                                       [*self._config.vocabulary, *self.extra_words][:MAX_HOTWORDS])
+        log.info("recognized %.1fs of audio in %.2fs (%s)", len(audio) / SAMPLE_RATE, time.monotonic() - started, self.name)
+        return text
 
 
 class Synthesizer:
     def __init__(self, config: Config) -> None:
-        _add_cuda_dlls()
-        import onnxruntime as ort
-        from kokoro_onnx import Kokoro
         self._config = config
-        options = ort.SessionOptions()
-        options.log_severity_level = 3  # the model triggers a harmless warning on every sentence
-        session = ort.InferenceSession(str(MODELS / "kokoro-v1.0.onnx"), options,
-                                       providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
-        log.info("speech synthesis runs on %s", session.get_providers()[0])
-        self._kokoro = Kokoro.from_session(session, str(MODELS / "voices-v1.0.bin"))
+        self.name = backends.speaker_name()
         self.sample_rate = 24000
+        started = time.monotonic()
+        self.backend = backends.SPEAKERS[self.name]()
         self("Ready when you are.")  # the first run is slow
+        log.info("the voice (%s) loaded in %.1fs", self.name, time.monotonic() - started)
 
     def __call__(self, text: str) -> np.ndarray:
+        started = time.monotonic()
         speed = self._config.speech_speed
         # Kokoro swallows short words when it talks fast, so let it talk normally and play that faster.
         own_speed = speed if speed <= KOKORO_MAX_SPEED else 1.0
-        audio, rate = self._kokoro.create(
-            text, voice=self._config.voice, speed=own_speed, lang=voices.language(self._config.voice))
+        audio, rate = self.backend.speak(text, self._config.voice, own_speed, voices.language(self._config.voice))
         assert rate == self.sample_rate
         audio = faster(audio.astype(np.float32), rate, speed / own_speed)
+        log.info("made %.1fs of speech in %.2fs (%s)", len(audio) / rate, time.monotonic() - started, self.name)
         return np.append(audio, np.zeros(int(rate * 0.15), np.float32))

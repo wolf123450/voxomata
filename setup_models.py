@@ -30,13 +30,29 @@ def fetch(name: str, url: str, size: int) -> None:
     part.replace(target)
 
 
-def main() -> None:
-    MODELS.mkdir(exist_ok=True)
-    for name, (url, size) in FILES.items():
-        fetch(name, url, size)
+def whisper_for_cuda() -> None:
     print("download whisper large-v3-turbo (about 1.6 GB, skipped if present)")
     from faster_whisper import download_model
     download_model("turbo", output_dir=str(MODELS / "whisper-turbo"))
+
+
+def whisper_for_mac() -> None:
+    print("download whisper large-v3-turbo for Apple silicon (about 1.6 GB, skipped if present)")
+    from huggingface_hub import snapshot_download
+    snapshot_download("mlx-community/whisper-large-v3-turbo", revision="a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb",
+                      allow_patterns=["config.json", "weights.safetensors"], local_dir=MODELS / "whisper-turbo-mlx")
+
+
+WHISPER = {"win32": whisper_for_cuda, "darwin": whisper_for_mac}  # by sys.platform. voice/backends.py has the same folders
+
+
+def main() -> None:
+    if sys.platform not in WHISPER:
+        sys.exit("Only Windows and macOS are supported.")
+    MODELS.mkdir(exist_ok=True)
+    for name, (url, size) in FILES.items():
+        fetch(name, url, size)
+    WHISPER[sys.platform]()
     print("all models ready")
 
 

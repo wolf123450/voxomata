@@ -19,7 +19,7 @@
           class="callbtn"
           :class="engine.inCall ? 'callbtn--end' : 'callbtn--start'"
           :disabled="engine.state === 'loading'"
-          :title="`${engine.inCall ? 'End call' : 'Start call'} (Ctrl+Shift+Space)`"
+          :title="`${engine.inCall ? 'End call' : 'Start call'} (${keys('Ctrl+Shift+Space')})`"
           @click="engine.toggleCall()"
         >
           <AppIcon :path="engine.inCall ? mdiPhoneHangup : mdiMicrophone" :size="18" />
@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import { keys } from '@/utils/platform'
 import { computed } from 'vue'
 import { mdiMicrophone, mdiPhoneHangup, mdiStop, mdiHistory, mdiMessageOutline, mdiMessageProcessingOutline } from '@mdi/js'
 import type { EngineState } from '@/types'

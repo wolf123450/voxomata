@@ -59,6 +59,25 @@
       </div>
 
       <!-- choice -->
+      <div v-else-if="field.type === 'choice' && field.custom" class="custom">
+        <select :id="`${uid}-control`" :value="typing ? -1 : choiceIndex" :aria-describedby="field.help ? `${uid}-help` : undefined" @change="onCustomChoice(($event.target as HTMLSelectElement).value)">
+          <option v-for="(o, i) in field.options ?? []" :key="i" :value="i">{{ o.label }}</option>
+          <option value="-1">Other…</option>
+        </select>
+        <input
+          v-if="typing || choiceIndex === -1"
+          ref="customInput"
+          type="text"
+          class="custom-value"
+          placeholder="Name of the model"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          :value="choiceIndex === -1 ? String(value ?? '') : ''"
+          :aria-label="`${field.label}, other`"
+          @change="onCustomValue(($event.target as HTMLInputElement).value)"
+        />
+      </div>
       <select
         v-else-if="field.type === 'choice'"
         :id="`${uid}-control`"
@@ -98,7 +117,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { mdiRestore, mdiInformationOutline, mdiAlertCircleOutline } from '@mdi/js'
 import type { SettingField } from '@/types'
 import { useSettingsStore } from '@/stores/settings'
@@ -157,6 +176,21 @@ function onChoice(raw: string) {
   if (o) settings.set(props.field.key, o.value)
 }
 
+// choice that also takes a typed value
+const typing = ref(false) // Other was chosen, and nothing is typed yet
+const customInput = ref<HTMLInputElement | null>(null)
+async function onCustomChoice(raw: string) {
+  typing.value = raw === '-1'
+  if (!typing.value) return onChoice(raw)
+  await nextTick()
+  customInput.value?.focus()
+}
+function onCustomValue(raw: string) {
+  if (!raw.trim()) return
+  settings.set(props.field.key, raw.trim())
+  typing.value = false
+}
+
 // list, rules
 const listValue = computed(() => (Array.isArray(value.value) ? (value.value as string[]) : []))
 </script>
@@ -177,7 +211,9 @@ const listValue = computed(() => (Array.isArray(value.value) ? (value.value as s
 .error { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 2px 0 0; padding: 7px 10px; border-radius: var(--radius-md); background: var(--error-soft); color: var(--error-color); font-size: 12.5px; }
 .field--error .control { opacity: 0.9; }
 
-select, textarea { width: 100%; }
+select, textarea, .custom-value { width: 100%; }
+.custom { display: flex; flex-direction: column; gap: 6px; }
+.custom-value { font-family: var(--mono); font-size: 12.5px; }
 textarea { min-height: 84px; }
 
 .switch { position: relative; width: 44px; height: 24px; padding: 0; border-radius: 12px; background: var(--bg-tertiary); border: 1px solid var(--border-strong); transition: background var(--transition-fast); }

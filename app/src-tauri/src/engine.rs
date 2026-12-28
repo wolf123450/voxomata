@@ -15,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
@@ -86,6 +88,16 @@ pub fn find_root() -> PathBuf {
     }
     let baked = PathBuf::from(BAKED_ROOT);
     baked.canonicalize().map(strip_verbatim).unwrap_or(baked)
+}
+
+/// Where uv puts the interpreter of the repository's environment.
+fn venv_python(root: &Path) -> PathBuf {
+    let venv = root.join(".venv");
+    if cfg!(windows) {
+        venv.join("Scripts").join("python.exe")
+    } else {
+        venv.join("bin").join("python")
+    }
 }
 
 /// `\\?\C:\x` becomes `C:\x`, because Python and cmd dislike the verbatim prefix.
@@ -166,10 +178,10 @@ impl Engine {
         };
 
         let root = &self.0.root;
-        let venv_python = root.join(".venv").join("Scripts").join("python.exe");
+        let venv_python = venv_python(root);
         let mut cmd;
         if fake {
-            cmd = Command::new(if venv_python.is_file() { venv_python.clone() } else { PathBuf::from("python") });
+            cmd = Command::new(if venv_python.is_file() { venv_python.clone() } else { PathBuf::from(if cfg!(windows) { "python" } else { "python3" }) });
             cmd.arg("-u").arg(root.join("app").join("fake_engine.py"));
         } else {
             cmd = Command::new(&venv_python);
@@ -183,6 +195,8 @@ impl Engine {
             .stderr(Stdio::piped());
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        #[cfg(unix)]
+        cmd.process_group(0); // its own group, so stop() can end everything it started
 
         let log = self.open_log();
         let mut child = match cmd.spawn() {
@@ -399,14 +413,57 @@ mod job {
     }
 }
 
-#[cfg(not(windows))]
+/// The process group of the engine. Unlike a Windows job it does nothing when this app crashes. Then the engine's
+/// stdin closes, so it ends by itself, and so does the claude that it runs.
+#[cfg(unix)]
 mod job {
-    pub struct Job;
+    use std::process::Child;
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    pub struct Job(AtomicI32);
+
     impl Job {
         pub fn new() -> Option<Job> {
-            None
+            Some(Job(AtomicI32::new(0)))
         }
-        pub fn assign(&self, _child: &std::process::Child) {}
-        pub fn terminate(&self) {}
+
+        /// The child was started with process_group(0), so its id is also the id of its group.
+        pub fn assign(&self, child: &Child) {
+            self.0.store(child.id() as i32, Ordering::SeqCst);
+        }
+
+        /// Ask what is left of the group to end, then make it.
+        pub fn terminate(&self) {
+            let group = self.0.swap(0, Ordering::SeqCst);
+            if group <= 1 {
+                return; // 0 is this app's own group, and -1 would mean every process
+            }
+            // SAFETY: killpg only sends a signal. It fails harmlessly if the group is gone.
+            unsafe {
+                if libc::killpg(group, libc::SIGTERM) != 0 {
+                    return;
+                }
+                for _ in 0..10 {
+                    sleep(Duration::from_millis(50));
+                    if libc::killpg(group, 0) != 0 {
+                        return;
+                    }
+                }
+                libc::killpg(group, libc::SIGKILL);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_interpreter_is_where_uv_puts_it() {
+        let expected = if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" };
+        assert_eq!(venv_python(Path::new("root")), Path::new("root").join(expected));
     }
 }

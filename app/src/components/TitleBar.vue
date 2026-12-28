@@ -1,9 +1,10 @@
 <template>
-  <div v-if="visible" class="title-bar">
+  <div v-if="visible" class="title-bar" :class="{ 'title-bar--mac': mac }">
     <div class="title-bar-drag" data-tauri-drag-region>
       <span class="title-bar-name" data-tauri-drag-region>{{ APP_NAME }}</span>
     </div>
-    <div class="title-bar-controls">
+    <!-- macOS draws its own buttons over the left end of this bar. See tauri.macos.conf.json. -->
+    <div v-if="!mac" class="title-bar-controls">
       <button class="tb-btn" aria-label="Minimize" title="Minimize" @click="minimize">
         <AppIcon :path="mdiWindowMinimize" :size="12" />
       </button>
@@ -26,15 +27,17 @@ import {
   mdiWindowClose,
 } from '@mdi/js'
 import { APP_NAME } from '@/appConfig'
+import { isMac } from '@/utils/platform'
 
 const visible = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+const mac = isMac()
 const isMaximized = ref(false)
 
 let appWindow: import('@tauri-apps/api/window').Window | null = null
 let unlistenResize: (() => void) | null = null
 
 onMounted(async () => {
-  if (!visible) return
+  if (!visible || mac) return
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   appWindow = getCurrentWindow()
   isMaximized.value = await appWindow.isMaximized()
@@ -68,6 +71,8 @@ async function closeWindow() { await appWindow?.close() }
   padding-left: 12px;
   cursor: default;
 }
+
+.title-bar--mac .title-bar-drag { padding-left: 80px; }
 
 .title-bar-name {
   font-size: 12px;

@@ -1,10 +1,12 @@
 # Claude Voice
 
-A hands-free voice conversation with Claude on Windows, and a way to keep track of your projects and Claude
+A hands-free voice conversation with Claude on Windows or a Mac, and a way to keep track of your projects and Claude
 Code agents by talking. Press Start once and talk. The app waits for you to finish a thought, answers aloud,
 and stops when you speak over it.
 
-## Run
+## Run on Windows
+
+For a Mac, see [Run on a Mac](#run-on-a-mac).
 
 Double-click `Claude Voice.cmd`, or add the app to the Start menu once:
 
@@ -36,6 +38,107 @@ npm --prefix app run tauri build -- --no-bundle
 
 Run the last command again after a change in `app/`. Changes in `voice/` and `bridge/` need only a restart.
 
+## Run on a Mac
+
+**This version has not been run on a Mac yet.** It was written and tested on Windows. Use the checklist below.
+
+You need an Apple silicon Mac with macOS 14 or newer, `uv`, Node, Rust, the Xcode command line tools
+(`xcode-select --install`), and the Claude Code CLI. Screenshots and "open it in the desktop app" are not available on a Mac.
+
+1. Check that Claude works in a terminal. If this fails, the app cannot work either:
+
+   ```bash
+   claude -p "say hello"
+   ```
+
+2. If you use a gateway, set it up now. See [Gateways and other providers](#gateways-and-other-providers).
+3. In the folder of this repository, install the packages and download the models (about 2 GB):
+
+   ```bash
+   uv sync
+   ```
+
+   ```bash
+   uv run python setup_models.py
+   ```
+
+4. Build the app and open it:
+
+   ```bash
+   npm --prefix app install
+   ```
+
+   ```bash
+   npm --prefix app run tauri build -- --bundles app
+   ```
+
+   ```bash
+   open "app/src-tauri/target/release/bundle/macos/Claude Voice.app"
+   ```
+
+5. Press Start call. macOS asks once whether Claude Voice may use the microphone. Choose Allow.
+
+The app uses the Python environment and models in this folder, so do not move or delete the folder. You can copy the app to
+Applications. Build it again if you move the folder. In **Settings > Projects**, set the folder that holds your projects.
+
+**The microphone gives no sound:** open System Settings > Privacy & Security > Microphone and turn on Claude Voice, then restart
+the app. A new build can count as a new app. If the switch is on but nothing is heard, remove the old permission and
+open the app again:
+
+```bash
+tccutil reset Microphone com.local.claudevoice
+```
+
+If you start the app from a terminal, macOS can ask for permission for the terminal instead.
+
+### What to check on the Mac
+
+Do these in order. `logs/voice.log` has the details, and `logs/engine.log` shows why the engine did not start.
+
+1. The app opens from Finder, has the three round window buttons at the top left, and stops loading.
+2. A call hears you and answers. Try it with headphones first, and then with the speakers after you turn off
+   **I'm wearing headphones**.
+3. Speed. Look for these lines in `logs/voice.log`, and send them along if it feels slow:
+   - `speech recognition (mlx) loaded in …` and `the voice (cpu) loaded in …`
+   - `recognized 3.1s of audio in …` : how long speech to text took
+   - `made 2.4s of speech in …` : how long text to speech took. It must be clearly shorter than the speech
+   - `first text …` : mostly Claude and the gateway, and `first audio …` : what you wait for in total
+4. Names: add a name to **Words to listen for** and say it. Say nothing for a while: no words such as "Thank you" appear.
+5. Ask "What's going on?", and something that needs a web search. A search that your gateway does not support must not end the call.
+6. Start a session, let it ask you something, and answer it. Then send a message to a session that you opened yourself.
+7. Quit the app during a call. Activity Monitor shows no `python` or `claude` of it, and `claude agents` still lists the session
+   that you started.
+8. Unplug a headset during a call and choose another microphone in the settings.
+
+## Gateways and other providers
+
+The app uses the same provider as your `claude` command: your Claude account, an API key, a gateway such as LiteLLM, or a
+cloud provider. It takes the provider's variables from the `env` block in `~/.claude/settings.json`. This is the best place, because
+background sessions read it as well:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://YOUR-GATEWAY.example.com",
+    "ANTHROPIC_AUTH_TOKEN": "YOUR-GATEWAY-KEY",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "YOUR-HAIKU-NAME",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "YOUR-SONNET-NAME",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "YOUR-OPUS-NAME"
+  }
+}
+```
+
+- `apiKeyHelper` and `modelOverrides` in that file work too. No other setting from it reaches the voice conversation.
+- On a Mac the app also reads these variables from your shell profile when you open it from Finder.
+- **Model names:** if the gateway does not know the names in the list, choose **Other** in **Settings > Claude > Model for the
+  conversation** and type the gateway's name, or `sonnet` to use the name from the example above. **Model that delivers messages** is
+  `haiku` at first, and **Settings > Agents** has the model for new sessions.
+- **Web search** often does not work through a gateway. Claude then says so and goes on. To stop it from trying, turn off
+  **Settings > Claude > Let Claude search the web**.
+- If the gateway refuses requests because of unknown fields or beta headers, add `"CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1"` to
+  the `env` block.
+- `claude auth login` does not help with a gateway. The app tells you to check the key instead, within a few seconds.
+
 ## What you can ask
 
 - "What's going on?" gives a rundown: agents that need you first, then the ones working.
@@ -47,7 +150,7 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 - "I'm looking at the new page. The title is too small…" collects your feedback until you are done. See below.
 - "Remember that…", "forget that", "what do you remember?" See below.
 - "Search the web for…"
-- "Look at my screen. What does this error mean?", "Send the Dispatcher a screenshot of this." See below.
+- "Look at my screen. What does this error mean?", "Send the Dispatcher a screenshot of this." Only on Windows. See below.
 - "Use a British male voice", "talk a bit faster", "give me more time before you reply."
 - "Start a session in *project* and have it…" starts one. See below.
 
@@ -67,17 +170,19 @@ A folder that Claude has never been opened in is refused until you open it once.
 
 Sessions start in the background of the `claude` command, where `claude agents` lists them.
 
-**In the desktop app:** say "in the desktop app", or choose it in **Settings > Agents**. Claude Code can move a session
+**In the desktop app** (only on Windows)**:** say "in the desktop app", or choose it in **Settings > Agents**. Claude Code can move a session
 there only while it is not running, so the session works in the background first, where you can talk to it. It opens in
 the desktop app when it finishes, or when you say "open it in the desktop app". After that the app can reach it only
 once you have typed something there.
 
-If the app says you need to sign in again, run `claude auth login` in a terminal and carry on talking. The voice app
+If the app says you need to sign in again, do what it says. With a Claude account, run `claude auth login` in a terminal and carry on talking. The voice app
 uses the sign-in of the `claude` command, which is separate from the Claude desktop app's.
 
 A project with its own git repository must be trusted itself, even if its parent folder is.
 
 ## Looking at your screen
+
+Only on Windows.
 
 Say "look at my screen" or "what is this error?". Claude then gets a picture of the window you are using. You can also
 name a window, or ask for the whole screen or all screens. It looks only when you ask.
@@ -158,11 +263,11 @@ email address are refused, but this finds only obvious ones.
 | Is someone speaking? | Silero VAD | locally |
 | Was that a finished thought? | Smart Turn v3.2 | locally |
 | Speech to text | Whisper large-v3-turbo | locally, on the GPU |
-| Text to speech | Kokoro 82M | locally, on the GPU |
-| Conversation | `claude -p` with your CLI login | Anthropic |
+| Text to speech | Kokoro 82M | locally, on the GPU, or the CPU of a Mac |
+| Conversation | `claude -p` with your CLI login or provider | Anthropic, or your gateway or provider |
 
-Audio never leaves the PC. The transcribed text goes to Claude, and so does whatever Claude looks up to answer
-you: project names, file paths, agent activity and file contents. Web searches go through Anthropic as well. Your home folder is shown to it as `~`.
+Audio never leaves the computer. The transcribed text goes to Claude, and so does whatever Claude looks up to answer
+you: project names, file paths, agent activity and file contents. Web searches go through Anthropic or your provider as well. Your home folder is shown to it as `~`.
 
 **Settings > Projects** has hidden folders, which are never listed, read or spoken, and private file patterns
 such as `.env`, which Claude cannot read in a call. Both cover the call only. Sessions follow your own Claude settings,
@@ -174,7 +279,8 @@ word it sends.
 
 Past calls are in `data/calls`, notes in `data/memory.json`, updates and actions in `data/`, and logs in `logs/`. Your notes
 go to Claude at the start of each call. A forgotten note is still in Updates and in the call where you said it, until you
-clear or delete those. All stay on this PC. Claude Code also keeps its own history
+clear or delete those. All stay on this computer. If your Claude settings have a key helper, `data/provider-settings.json` is a copy of
+that line. Claude Code also keeps its own history
 of each call.
 
 ## Development
@@ -194,7 +300,7 @@ npm --prefix app test
 with a synthetic voice as the user. It does not use the microphone, but it does use your Claude plan.
 `uv run python -m tests.live_round_trip` does the same for a whole session: start, question, answer, report.
 
-`logs/voice.log` shows for each turn how long the app waited, whether you sounded finished, and how fast the
-reply was.
+`logs/voice.log` shows for each turn how long the app waited, whether you sounded finished, how long speech recognition and
+speech synthesis took, and how fast the reply was.
 
 `server.py` is the earlier `ping` test for the Claude desktop app's voice mode, which cannot see local tools.

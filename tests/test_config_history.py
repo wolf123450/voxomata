@@ -77,3 +77,24 @@ def test_settings_that_no_longer_exist_do_not_stop_the_app(tmp_path):
                     encoding="utf-8")
     config = Config.load(path)
     assert (config.volume, config.session_model) == (0.5, None)
+
+
+def test_a_model_name_of_a_gateway_can_be_typed(tmp_path):
+    config = Config()
+    names = {"model": "my-team/claude-sonnet", "message_model": "sonnet",
+             "session_model": " arn:aws:bedrock:eu-west-1:1:inference-profile/eu.anthropic.claude-sonnet-5-5-v1:0 "}
+    config.update(names)
+    config.save(tmp_path / "c.json")
+    again = Config.load(tmp_path / "c.json")
+    assert (again.model, again.message_model, again.session_model) == tuple(v.strip() for v in names.values())
+    config.update({"model": "opus"})  # chosen on purpose, so it is not an old family name
+    config.save(tmp_path / "c.json")
+    assert Config.load(tmp_path / "c.json").model == "opus"
+
+
+@pytest.mark.parametrize("bad", ["--dangerously-skip-permissions", "two words", "a\nb", "x" * 300, "", 3])
+def test_a_model_name_cannot_be_an_option_or_nonsense(bad):
+    with pytest.raises(ValueError, match="Model for the conversation"):
+        Config().update({"model": bad})
+    with pytest.raises(ValueError):
+        Config().update({"effort": "my-team/x"})  # only models can be typed

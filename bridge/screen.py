@@ -2,6 +2,8 @@
 
 A window is drawn by itself, so nothing that lies on top of it gets into the picture. In a picture of the whole screen,
 private windows are painted black. Finding windows is adapted from the user's GameCoachMCP project.
+
+This works only on Windows. Elsewhere the module can be imported, but nothing offers it: see voice/platforms.py.
 """
 from __future__ import annotations
 
@@ -10,18 +12,22 @@ import fnmatch
 import io
 import re
 import secrets
+import sys
 import time
-from ctypes import wintypes
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageGrab
-
+from voice import platforms
 from voice.config import Config
 
 from . import records
 from .common import BridgeError
+
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    from PIL import Image, ImageDraw, ImageGrab
 
 Rect = tuple[int, int, int, int]  # left, top, right, bottom in pixels
 MAX_EDGE = 1568  # Claude shrinks larger pictures, so sending more only takes longer
@@ -51,8 +57,10 @@ class Window:
 # --- Windows itself ---------------------------------------------------------------------------------------------
 
 
-class _MonitorInfo(ctypes.Structure):
-    _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+if sys.platform == "win32":
+    class _MonitorInfo(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT),
+                    ("flags", wintypes.DWORD)]
 
 
 def _api():
@@ -221,6 +229,8 @@ def open_windows(config: Config) -> list[str]:
 def take(config: Config, what: str = "", part: str = "", record: bool = True) -> tuple[str, bytes]:
     """What it shows, and a JPEG. what: empty for the window in front, "screen", "all screens" or a window's name.
     record: False when the picture goes to a session, because the message's record tells of it."""
+    if not platforms.screenshots():
+        raise BridgeError(f"I cannot take pictures of the screen on this {platforms.computer()} yet.")
     if not config.allow_screenshots:
         raise BridgeError("Looking at the screen is turned off in the settings.")
     wanted = " ".join((what or "").casefold().split())

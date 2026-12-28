@@ -213,6 +213,14 @@ def test_message_problems_are_reported(box, monkeypatch, mode, problem):
     assert records.every()[-1]["state"] == "failed"
 
 
+def test_messages_use_the_chosen_model(box):
+    ready(box)
+    box.set_config(message_model="my-team/small")
+    actions.send(load_config(), "dispatcher", "Hello")
+    argv = box.calls()[-1]["argv"]
+    assert argv[argv.index("--model") + 1] == "my-team/small"
+
+
 def test_message_refusals(box):
     ready(box)
     with pytest.raises(BridgeError, match="What should"):

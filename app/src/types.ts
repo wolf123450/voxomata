@@ -85,6 +85,8 @@ export type SettingField = FieldBase & {
   multiline?: boolean
   folders?: boolean
   options?: { value: string | null; label: string }[]
+  /** A choice that also takes a value that is not in the list. */
+  custom?: boolean
 }
 export interface SettingGroup {
   id: string

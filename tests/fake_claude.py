@@ -18,6 +18,11 @@ def answer(text):
     if text == "signed out":
         emit(type="result", subtype="success", is_error=True, result="OAuth token has expired. Please run /login")
         return
+    if text in ("wrong key", "no network"):  # Claude tries again for minutes before it gives up
+        for attempt in range(1, 6):
+            emit(type="system", subtype="api_retry", attempt=attempt, error_status=401 if text == "wrong key" else None)
+        emit(type="stream_event", event={"delta": {"type": "text_delta", "text": "too late"}})
+        return
     if text == "pid":
         import os
         text = str(os.getpid())

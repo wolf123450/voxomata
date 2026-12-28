@@ -21,7 +21,7 @@
         <div class="field-row">
           <div>
             <div class="label" id="theme-label">Theme</div>
-            <p class="help">Only this window uses it. Follow system matches Windows.</p>
+            <p class="help">Only this window uses it. Follow system uses the setting of your computer.</p>
           </div>
           <div class="seg" role="radiogroup" aria-labelledby="theme-label">
             <button v-for="o in THEMES" :key="o.value" type="button" role="radio" :aria-checked="ui.themePref === o.value" :class="{ on: ui.themePref === o.value }" @click="ui.setTheme(o.value)">

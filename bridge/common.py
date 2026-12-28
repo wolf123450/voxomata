@@ -6,11 +6,13 @@ import fnmatch
 import json
 import os
 import re
-import shutil
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
+from voice import platforms
+from voice.claude_cli import clean_env, find_claude  # noqa: F401
 from voice.config import CONFIG_FILE, ROOT, Config
 
 
@@ -48,18 +50,11 @@ def claude_argv() -> list[str]:
         except ValueError:
             pass
         raise BridgeError("The Claude command setting is not valid.")
-    exe = shutil.which("claude")
-    if not exe:
-        raise BridgeError("The Claude command is not installed.")
-    if not exe.lower().endswith(".exe"):
-        # A .cmd shim runs through cmd.exe, which parses arguments again. A prompt must not go through it.
-        raise BridgeError("Only the native claude.exe is supported.")
-    return [exe]
-
-
-def clean_env() -> dict[str, str]:
-    """Drop variables inherited from a surrounding Claude Code session (same rule as voice.brain)."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE") or k == "CLAUDE_CONFIG_DIR"}
+    try:
+        return [find_claude()]
+    except RuntimeError as error:
+        raise BridgeError("Only the native claude.exe is supported." if "claude.exe" in str(error)
+                          else "The Claude command is not installed.") from None
 
 
 def no_window() -> int:
@@ -128,7 +123,9 @@ def canon(path: str | os.PathLike) -> str:
 
 def key(path: str | os.PathLike) -> str:
     """A form of a canonical path that is safe to compare."""
-    return os.path.normcase(canon(path)).rstrip("\\/")
+    full = os.path.normcase(canon(path)).rstrip("\\/")
+    # A Mac also opens a file by a name in other capitals or another Unicode form. Python's normcase does not cover that.
+    return unicodedata.normalize("NFC", full).casefold() if platforms.is_mac() else full
 
 
 def is_inside(child_key: str, parent_key: str) -> bool:
@@ -199,6 +196,8 @@ def is_temp_or_scratch(path: str) -> bool:
             rel = k[len(b) + 1:] if is_inside(k, b) and k != b else ""
             if rel.split(os.sep)[0].startswith("claude"):
                 return True
+    if platforms.is_mac() and is_inside(k, key(Path.home() / "Library")):
+        return True
     try:
         import tempfile
         if is_inside(k, key(tempfile.gettempdir())):

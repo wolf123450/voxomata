@@ -4,9 +4,12 @@ Values live in voice_config.json. Missing keys use the defaults below, and keys 
 """
 import json
 import os
+import re
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
+
+from voice import platforms
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_FILE = ROOT / "voice_config.json"
@@ -29,6 +32,8 @@ MODELS = [{"value": v, "label": n} for v, n in (
     ("claude-haiku-4-5", "Haiku 4.5"), ("claude-haiku-5-5", "Haiku 5.5"),
     ("claude-sonnet-5", "Sonnet 5.0"), ("claude-sonnet-5-5", "Sonnet 5.5"),
     ("claude-opus-5", "Opus 5.0"), ("claude-opus-5-5", "Opus 5.5"))]
+# A gateway or cloud provider has its own names, such as my-team/claude-sonnet or an ARN. Never starts like an option.
+CUSTOM_MODEL = re.compile(r"[A-Za-z0-9_][^\s\"'`<>|&;$%^*?\\]{0,199}")
 # Older settings files hold a family name. Each becomes the version that name ran when this changed.
 OLD_MODELS = {"haiku": "claude-haiku-4-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
 
@@ -37,6 +42,8 @@ def setting(default: Any, group: str, label: str, kind: str, help: str = "", app
     """kind: bool, number, text, choice or list (of text).
 
     applies: "now", or "next_call" if a running call keeps the old value.
+    custom: a choice that also takes a model name that is not in its options.
+    where: a function that says whether the setting exists on this system. If not, it is not shown.
     """
     meta = {"group": group, "label": label, "type": kind, "help": help, "applies": applies, **extra}
     if isinstance(default, list):
@@ -70,9 +77,9 @@ class Config:
     volume: float = setting(1.0, "voice", "Volume", "number", min=0.0, max=1.5, step=0.05, unit="×")
 
     input_device: str | None = setting(
-        None, "audio", "Microphone", "choice", "Empty means the Windows default.", "next_call", options="input_devices")
+        None, "audio", "Microphone", "choice", f"Empty means the {platforms.name()} default.", "next_call", options="input_devices")
     output_device: str | None = setting(
-        None, "audio", "Speakers", "choice", "Empty means the Windows default.", "next_call", options="output_devices")
+        None, "audio", "Speakers", "choice", f"Empty means the {platforms.name()} default.", "next_call", options="output_devices")
 
     vocabulary: list[str] = setting(
         [], "recognition", "Words to listen for", "list", "Names the app tends to mishear. Project names are added for you.")
@@ -81,10 +88,19 @@ class Config:
                                               ("pt", "Portuguese"), ("hi", "Hindi"), ("ja", "Japanese"), ("zh", "Chinese"))])
 
     model: str = setting(
-        "claude-sonnet-5-5", "claude", "Model for the conversation", "choice", applies="next_call", options=MODELS)
+        "claude-sonnet-5-5", "claude", "Model for the conversation", "choice",
+        "With a gateway or another provider, choose Other and type the model name it uses. haiku, sonnet and opus also work: "
+        "they follow your ANTHROPIC_DEFAULT_ settings.", "next_call", options=MODELS, custom=True)
+    message_model: str = setting(
+        "haiku", "claude", "Model that delivers messages", "choice",
+        "A small, quick model that only passes your words to a session. Change it if your gateway has no model for haiku.",
+        options=[{"value": "haiku", "label": "Haiku (newest)"}, *MODELS], custom=True)
     effort: str = setting(
         "low", "claude", "Thinking effort", "choice", "Higher thinks longer before it speaks.", "next_call", options=[
             {"value": v, "label": v.capitalize()} for v in ("low", "medium", "high")])
+    allow_web_search: bool = setting(
+        True, "claude", "Let Claude search the web", "bool",
+        "Turn this off if your provider or gateway does not support Claude's web search.", "next_call")
     reply_length: str = setting(
         "short", "claude", "Reply length", "choice", applies="next_call", options=[
             {"value": "short", "label": "Short"}, {"value": "medium", "label": "Medium"}, {"value": "long", "label": "Long"}])
@@ -94,11 +110,11 @@ class Config:
 
     allow_memory: bool = setting(
         True, "memory", "Remember things between calls", "bool",
-        "Claude saves a note only when you ask it to. Your notes stay on this PC and go to Claude in each call. If you turn "
-        "this off, the notes are kept but not used.", "next_call")
+        f"Claude saves a note only when you ask it to. Your notes stay on this {platforms.computer()} and go to Claude in each "
+        "call. If you turn this off, the notes are kept but not used.", "next_call")
 
     project_roots: list[str] = setting(
-        ["D:\\Projects"], "projects", "Project folders", "list",
+        platforms.default_project_roots(), "projects", "Project folders", "list",
         "Each folder directly inside these is a project. Folders with a Claude session count as well.", folders=True)
     hidden_folders: list[str] = setting(
         [], "projects", "Hidden folders", "list",
@@ -123,10 +139,10 @@ class Config:
         "terminal", "agents", "Where new sessions go", "choice",
         "Desktop sessions also start in the background, so you can talk to them, and open in the desktop app when they "
         "finish. You can ask for either one in a call.", options=[
-            {"value": "terminal", "label": "Terminal (claude agents)"}, {"value": "desktop", "label": "Claude desktop app"}])
+            {"value": "terminal", "label": "Terminal (claude agents)"}, {"value": "desktop", "label": "Claude desktop app"}], where=platforms.desktop_app)
     session_model: str | None = setting(
         None, "agents", "Model for new sessions", "choice",
-        options=[{"value": None, "label": "As in your Claude settings"}, *MODELS])
+        options=[{"value": None, "label": "As in your Claude settings"}, *MODELS], custom=True)
     alerts: str = setting(
         "calls", "agents", "When a session finishes, gets stuck or replies", "choice",
         "Always listed under Updates. In a call, the app waits until nobody is talking.", options=[
@@ -140,12 +156,18 @@ class Config:
 
     allow_screenshots: bool = setting(
         True, "screen", "Let Claude look at the screen", "bool",
-        "It takes a picture when you ask it to look. The picture goes to Claude, and Updates lists each one.", "next_call")
+        "It takes a picture when you ask it to look. The picture goes to Claude, and Updates lists each one.", "next_call",
+        where=platforms.screenshots)
     private_windows: list[str] = setting(
         ["*1password*", "*bitwarden*", "*keepass*", "*lastpass*", "*dashlane*", "*proton pass*", "*nordpass*",
          "*authenticator*", "*password*", "credentialuibroker", "*inprivate*", "*private browsing*"],
         "screen", "Private windows", "list",
-        "Window titles or program names Claude never sees or hears about. In a picture of the whole screen they are black.")
+        "Window titles or program names Claude never sees or hears about. In a picture of the whole screen they are black.",
+        where=platforms.screenshots)
+
+    @property
+    def can_see_screen(self) -> bool:
+        return self.allow_screenshots and platforms.screenshots()
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Config":
@@ -153,7 +175,7 @@ class Config:
             return cls()
         config = cls()
         values = json.loads(path.read_text(encoding="utf-8"))
-        if "model" in values:
+        if "model" in values and "message_model" not in values:  # written before "sonnet" could be chosen on purpose
             values["model"] = OLD_MODELS.get(values["model"], values["model"])
         known = {f.name for f in fields(cls)}
         config.update({name: value for name, value in values.items() if name in known})
@@ -181,12 +203,14 @@ class Config:
         for f in fields(self):
             meta = dict(f.metadata)
             group = meta.pop("group")
+            if (where := meta.pop("where", None)) and not where():
+                continue
             if isinstance(meta.get("options"), str):
                 meta["options"] = (options or {}).get(meta["options"], [])
             default = f.default_factory() if callable(f.default_factory) else f.default
             groups[group]["fields"].append(
                 {"key": f.name, "value": getattr(self, f.name), "default": default, **meta})
-        return list(groups.values())
+        return [g for g in groups.values() if g["fields"]]
 
 
 def _check(f, value: Any) -> Any:
@@ -201,7 +225,11 @@ def _check(f, value: Any) -> Any:
     if kind == "text" and isinstance(value, str):
         return value
     if kind == "choice" and (isinstance(value, str) or (value is None and f.default is None)):
+        if meta.get("custom") and isinstance(value, str) and CUSTOM_MODEL.fullmatch(value.strip()):
+            return value.strip()
         if isinstance(meta["options"], list) and value not in [o["value"] for o in meta["options"]]:
+            if meta.get("custom") and value:
+                raise ValueError(f"{label}: {value!r} is not a model name")
             raise ValueError(f"{label}: {value!r} is not an option")
         return value or f.default
     if kind == "list" and isinstance(value, list) and all(isinstance(v, str) for v in value):
