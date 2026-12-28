@@ -52,7 +52,7 @@ def test_round_trip(box):
         out["files"] = text(await s.call_tool("list_files", {"project": "ship building"}))
         out["read"] = text(await s.call_tool("read_file", {"project": "ship building", "path": "readme.txt"}))
         out["env"] = text(await s.call_tool("read_file", {"project": "ship building", "path": ".env"}))
-        out["escape"] = text(await s.call_tool("read_file", {"project": "ship building", "path": "..\\ReaderOCR\\a.txt"}))
+        out["escape"] = text(await s.call_tool("read_file", {"project": "ship building", "path": "../ReaderOCR/a.txt"}))
         out["search"] = text(await s.call_tool("search_files", {"project": "readerocr", "query": "content"}))
         out["find"] = text(await s.call_tool("find_files", {"name": "read me"}))
         full = str(box.roots / "ship-building" / "readme.txt")
