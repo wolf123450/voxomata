@@ -88,6 +88,33 @@ def test_a_gateway_never_gets_the_advice_to_log_in_to_claude(monkeypatch, error)
     assert explain(error).startswith(SIGN_IN_CLOUD)
 
 
+EXPIRED = "Failed to authenticate. OAuth session expired and could not be refreshed"
+
+
+@pytest.mark.parametrize("where", [
+    {"env": GATEWAY},
+    {"env": {"ANTHROPIC_BASE_URL": GATEWAY["ANTHROPIC_BASE_URL"]}, "apiKeyHelper": f"echo {TOKEN}"}])
+def test_an_old_claude_sign_in_does_not_hide_a_gateway_from_the_settings(settings, monkeypatch, where):
+    """Seen on a Mac: the gateway was only in the settings file, and without it Claude fell back to an expired sign-in."""
+    settings(**where, model="opus", hooks={"Stop": []})
+    monkeypatch.setattr("voice.brain.find_claude", lambda: "claude")
+    env, command = clean_env(), claude_command(Config())
+    assert env["ANTHROPIC_BASE_URL"] == GATEWAY["ANTHROPIC_BASE_URL"]
+    assert "ANTHROPIC_AUTH_TOKEN" in env or "--settings" in command  # either one comes before a stored sign-in
+    assert explain(EXPIRED).startswith(SIGN_IN_GATEWAY) and "auth login" not in explain(EXPIRED)
+
+
+def test_a_gateway_that_was_not_found_is_mentioned(settings, monkeypatch):
+    monkeypatch.setattr(claude_cli.platforms, "SYSTEM", "win32")
+    assert explain(EXPIRED) == SIGN_IN  # nothing hints at a gateway
+    settings(env={"ANTHROPIC_DEFAULT_SONNET_MODEL": "team/sonnet"})
+    assert "found no gateway" in explain(EXPIRED) and "settings.json" in explain(EXPIRED)
+    assert spoken(explain(EXPIRED)) == spoken(SIGN_IN)
+    settings()
+    monkeypatch.setattr(claude_cli.platforms, "SYSTEM", "darwin")
+    assert "found no gateway" in explain(EXPIRED)
+
+
 def test_other_gateway_problems_say_what_to_do(monkeypatch):
     for name, value in GATEWAY.items():
         monkeypatch.setenv(name, value)

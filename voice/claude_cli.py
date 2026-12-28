@@ -182,6 +182,8 @@ def redact(text: str) -> str:
 
 SIGN_IN = "Claude needs you to sign in again. Run this in a terminal, then carry on here: claude auth login"
 SIGN_IN_BUSY = "Claude is still renewing its sign-in. Try again in a minute. If it keeps happening, run: claude auth login"
+NO_GATEWAY = ("Do you use a gateway? Then signing in does not help. This app found no gateway in {file} or in your shell profile. Put "
+              "its address and key in the env block of that file, then carry on here.")
 SIGN_IN_GATEWAY = ("Your Claude gateway did not accept the sign-in. Check ANTHROPIC_AUTH_TOKEN, ANTHROPIC_API_KEY or apiKeyHelper "
                    "in your Claude settings, then carry on here.")
 SIGN_IN_KEY = ("Anthropic did not accept your API key. Check ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or apiKeyHelper in your "
@@ -210,6 +212,16 @@ _NETWORK_SIGNS = re.compile(r"unable to connect|connection (error|refused)|econn
                             r"|certificate|getaddrinfo", re.I)
 
 
+def _gateway_expected() -> bool:
+    """No provider was found, but there are signs of one. On a Mac a work gateway is the usual case, so say it there too."""
+    unreadable = _settings_file().exists() and not _user_settings()
+    return platforms.is_mac() or unreadable or any(k.startswith("ANTHROPIC_DEFAULT_") for k in clean_env())
+
+
+def _shown_settings_file() -> str:
+    return str(_settings_file()).replace(str(Path.home()), "~", 1)
+
+
 def explain(error: str) -> str:
     """What the user can do about a problem with the sign-in or the provider. Other errors are shown as they are."""
     error = redact(error)
@@ -217,7 +229,9 @@ def explain(error: str) -> str:
     if kind == "login":
         if "another claude code process is refreshing" in low:
             return SIGN_IN_BUSY
-        return SIGN_IN if any(sign in low for sign in _LOGIN_SIGNS) else error
+        if not any(sign in low for sign in _LOGIN_SIGNS):
+            return error
+        return f"{SIGN_IN}\n\n{NO_GATEWAY.format(file=_shown_settings_file())}" if _gateway_expected() else SIGN_IN
     if _MODEL_SIGNS.search(error):  # first, because a gateway can refuse a model with an authentication error
         return f"{NO_MODEL}\n\n{error}"
     if any(sign in low for sign in _LOGIN_SIGNS) or _KEY_SIGNS.search(error):
