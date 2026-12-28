@@ -64,7 +64,7 @@ def test_a_session_gets_the_users_words_and_their_own_settings(box):
     assert (r["state"], r["agent_id"], r["session"], r["desktop"]) == ("started", "7c5dcf5d", SID, False)
 
 
-def test_a_model_is_set_only_if_chosen(box):
+def test_a_model_is_set_only_if_chosen(box, windows):
     box.set_config(session_model="claude-haiku-5-5", start_in="desktop")
     assert start(box)["desktop"]
     argv = box.calls()[0]["argv"]
@@ -245,7 +245,7 @@ def test_message_refusals(box):
 # --- the desktop app ---
 
 
-def test_a_finished_session_moves_to_the_desktop_app(box):
+def test_a_finished_session_moves_to_the_desktop_app(box, windows):
     start(box)
     set_agents(box, listed(box))
     assert actions.open_in_desktop(load_config(), "look around")["state"] == "started"
@@ -259,13 +259,13 @@ def test_a_finished_session_moves_to_the_desktop_app(box):
     assert actions.send(load_config(), "look around", "Hello")["via"] == "message"
 
 
-def test_a_working_session_moves_when_it_is_done(box):
+def test_a_working_session_moves_when_it_is_done(box, windows):
     start(box)
     assert actions.open_in_desktop(load_config(), "look around") is None
     assert records.started()["7c5dcf5d"]["desktop"] and len(box.calls()) == 1
 
 
-def test_a_failed_move_is_reported(box, monkeypatch):
+def test_a_failed_move_is_reported(box, monkeypatch, windows):
     start(box)
     set_agents(box, listed(box))
     monkeypatch.setenv("FAKE_DESKTOP_FAIL", "1")
@@ -392,7 +392,7 @@ def saved(folder):
     return sorted((folder / ".claude" / "voice-screenshots").glob("*.jpg"))
 
 
-def test_a_picture_goes_with_a_message(box, shot):
+def test_a_picture_goes_with_a_message(box, shot, windows):
     ready(box)
     r = actions.send(load_config(), "dispatcher", "Look at this error.", screenshot="window")
     (picture,) = saved(box.roots / "alpha")
@@ -405,7 +405,7 @@ def test_a_picture_goes_with_a_message(box, shot):
     assert [x["kind"] for x in records.every()] == ["message"]  # the message tells of the picture
 
 
-def test_a_picture_goes_with_an_answer_and_a_new_session(box, shot):
+def test_a_picture_goes_with_an_answer_and_a_new_session(box, shot, windows):
     r = start(box, screenshot="Fire Fox")
     assert shot == [("Fire Fox", False)] and r["screenshot"]
     assert str(saved(box.roots / "alpha")[0]) in box.calls()[-1]["argv"][-1]
@@ -414,7 +414,7 @@ def test_a_picture_goes_with_an_answer_and_a_new_session(box, shot):
     assert shot[-1] == ("screen", False) and "screenshot" in box.calls()[-1]["argv"][-1]
 
 
-def test_no_picture_unless_asked_and_allowed(box, shot):
+def test_no_picture_unless_asked_and_allowed(box, shot, windows):
     ready(box)
     actions.send(load_config(), "dispatcher", "Hello")
     assert not shot and "screenshot" not in box.calls()[0]["sent"]["message"]
@@ -439,7 +439,7 @@ def test_old_pictures_are_deleted(tmp_path):
     assert not first.exists() and second.read_bytes() == b"two"
 
 
-def test_updates_tell_of_the_picture(box, shot):
+def test_updates_tell_of_the_picture(box, shot, windows):
     from voice.engine import describe_action
     ready(box)
     r = actions.send(load_config(), "dispatcher", "See.", screenshot="window")

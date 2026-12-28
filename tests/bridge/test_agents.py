@@ -55,7 +55,7 @@ def test_missing_fields_tolerated(box):
 
 def test_claude_missing_gives_sentence(box, monkeypatch):
     monkeypatch.delenv("BRIDGE_CLAUDE")
-    monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setattr("shutil.which", lambda name, path=None: None)
     with pytest.raises(BridgeError, match="not installed"):
         agents.list_agents(load_config())
 

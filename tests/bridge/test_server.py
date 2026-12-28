@@ -65,7 +65,7 @@ def test_round_trip(box):
 
     out = run_session(box, calls)
     names = {t.name for t in out["tools"].tools}
-    assert names == EXPECTED
+    assert names == (EXPECTED if sys.platform == "win32" else EXPECTED - SCREEN - {"open_in_desktop"})
     for t in out["tools"].tools:
         assert t.description
         if t.name not in ACTIONS:

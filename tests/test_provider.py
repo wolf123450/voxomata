@@ -77,7 +77,7 @@ def test_the_provider_is_recognised(monkeypatch, env, kind):
 
 @pytest.mark.parametrize("error", ["Not logged in · Please run /login", "API Error: 401 Authentication Error, No api key passed in.",
                                    "Failed to authenticate. API Error: 401 Invalid proxy server token passed"])
-def test_a_gateway_never_gets_the_advice_to_log_in_to_claude(monkeypatch, error):
+def test_a_gateway_never_gets_the_advice_to_log_in_to_claude(monkeypatch, error, windows):
     assert explain("Not logged in · Please run /login") == SIGN_IN
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     assert explain(error).startswith(SIGN_IN_KEY)

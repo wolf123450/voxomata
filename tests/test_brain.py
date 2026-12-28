@@ -77,7 +77,7 @@ def test_crash_is_reported_and_the_next_turn_recovers(run):
     wait(lambda: run.done == [2])
 
 
-def test_a_new_sign_in_is_picked_up_without_a_new_call(run):
+def test_a_new_sign_in_is_picked_up_without_a_new_call(run, windows):
     run.brain.ask("pid", 1)
     wait(lambda: run.done == [1])
     run.brain.ask("signed out", 2)
@@ -105,7 +105,7 @@ def test_retries_with_a_claude_account_are_left_to_claude(run):
     assert run.errors == []
 
 
-def test_only_sign_in_problems_are_reworded():
+def test_only_sign_in_problems_are_reworded(windows):
     busy = "Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh."
     assert explain(busy) == SIGN_IN_BUSY
     assert explain("Not logged in · Please run /login") == SIGN_IN

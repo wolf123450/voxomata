@@ -20,3 +20,9 @@ def no_real_provider(monkeypatch, tmp_path):
 def mac(monkeypatch):
     """What the app offers on a Mac. The real system stays the same, so nothing that needs macOS runs."""
     monkeypatch.setattr(platforms, "SYSTEM", "darwin")
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    """What the app offers on Windows, for tests that also run on a Mac."""
+    monkeypatch.setattr(platforms, "SYSTEM", "win32")
