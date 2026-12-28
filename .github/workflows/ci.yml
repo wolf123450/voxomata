@@ -92,7 +92,7 @@ jobs:
 
   package:
     needs: [version, test]
-    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci-and-releases'
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
         include:
