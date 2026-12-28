@@ -6,6 +6,24 @@ and stops when you speak over it.
 
 Voxomata is an unofficial app that works with Claude Code. It is not made or endorsed by Anthropic.
 
+## Install a release
+
+[Releases](https://github.com/wolf123450/voxomata/releases) has a zip file for Windows (NVIDIA GPU) and one for Apple silicon Macs.
+Nothing has to be built, but `uv` and the Claude Code CLI are needed. To build the app yourself, see the next two sections.
+
+1. Unpack the zip file in a place where the folder can stay.
+2. Run the setup once. It gets the Python packages and speech models, several GB in all.
+   - Windows: double-click `setup.cmd`.
+   - Mac: type `bash ` in Terminal, drag `setup.sh` into the window and press Enter.
+3. Open `voxomata.exe` or `Voxomata.app` in that folder. Keep it there, because it needs the files beside it.
+
+The app is not signed by a registered developer. Windows can show a warning: choose **More info > Run anyway**. On a Mac, `setup.sh`
+takes the download mark off `Voxomata.app`, because macOS blocks such an app otherwise. A company computer can still refuse it.
+
+**To update:** close the app, unpack the new version over the old folder and run the setup again. On a Mac, copy the new files into
+the old folder in Terminal with `ditto NEW-FOLDER OLD-FOLDER`, because Finder would replace the whole folder. Your settings, notes, calls and models are in the folder
+(`voice_config.json`, `data`, `models`) and stay.
+
 ## Run on Windows
 
 For a Mac, see [Run on a Mac](#run-on-a-mac).
@@ -316,5 +334,16 @@ with a synthetic voice as the user. It does not use the microphone, but it does 
 
 `logs/voice.log` shows for each turn how long the app waited, whether you sounded finished, how long speech recognition and
 speech synthesis took, and how fast the reply was.
+
+### Checks and releases
+
+GitHub runs all tests on Windows and macOS after every push. To make a release, change the version and push that to `main`:
+
+```powershell
+uv run python scripts/version.py 0.2.0
+```
+
+If the tests pass, GitHub builds both apps and publishes them as a release with the tag `v0.2.0`. A push with a version that
+already has a tag only runs the tests. Versions below 1.0 are marked as pre-releases. `.github/workflows/ci.yml` has the steps.
 
 `server.py` is the earlier `ping` test for the Claude desktop app's voice mode, which cannot see local tools.

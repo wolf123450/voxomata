@@ -8,3 +8,4 @@ server.log
 voice_config.json
 *.part
 .claude/
+/dist/

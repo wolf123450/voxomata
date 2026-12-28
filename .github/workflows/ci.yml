@@ -1,0 +1,145 @@
+# Every push: test on Windows and macOS.
+# A push to main with a new version (scripts/version.py): also build both apps and publish them as a release.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  version:
+    # A pull request from this repository has run already, for its push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/version.py)
+          release=false
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
+            grep -qx "refs/tags/v$version" <<< "$tags" || release=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "Version $version, new release: $release" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      UV_FROZEN: "1"
+      # Large, and only needed to run the speech models
+      UV_NO_INSTALL_PACKAGE: nvidia-cublas-cu12 nvidia-cudnn-cu12 nvidia-cufft-cu12 nvidia-cuda-runtime-cu12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      - run: uv lock --check
+        env:
+          UV_FROZEN: "0"
+      - run: uv sync
+      - name: Python tests
+        run: uv run --no-sync pytest -q
+      - run: npm ci
+        working-directory: app
+      - name: App tests
+        run: npm test
+        working-directory: app
+      - name: Type check and build the page
+        run: npm run build
+        working-directory: app
+      - name: Rust tests
+        run: cargo test --locked
+        working-directory: app/src-tauri
+
+  package:
+    needs: [version, test]
+    if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/ci-and-releases'
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            build: --no-bundle
+          - os: macos-15
+            build: --bundles app
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+      - run: npm ci
+        working-directory: app
+      - run: npm run tauri build -- ${{ matrix.build }}
+        working-directory: app
+      - run: python3 scripts/package.py
+        if: runner.os == 'macOS'
+      - run: python scripts/package.py
+        if: runner.os == 'Windows'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [version, package]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          early=()
+          [[ $VERSION == 0.* ]] && early=(--prerelease)
+          gh release create "v$VERSION" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Voxomata $VERSION" --generate-notes "${early[@]}"

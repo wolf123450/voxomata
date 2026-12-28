@@ -202,7 +202,12 @@ impl Engine {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                let msg = format!("Could not start {}: {e}", venv_python.display());
+                let msg = if venv_python.is_file() {
+                    format!("Could not start {}: {e}", venv_python.display())
+                } else {
+                    let setup = if cfg!(windows) { "setup.cmd" } else { "setup.sh" };
+                    format!("Voxomata is not set up yet. Run {setup} in its folder, then try again. Looked for {}", venv_python.display())
+                };
                 self.record_stderr(generation, &log, msg);
                 self.finish(generation, None);
                 return;
