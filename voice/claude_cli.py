@@ -63,9 +63,13 @@ def find_claude() -> str:
 # --- the environment --------------------------------------------------------------------------------------------
 
 
-def _settings_file() -> Path:
+def claude_home() -> Path:
     home = os.environ.get("BRIDGE_CLAUDE_HOME") or os.environ.get("CLAUDE_CONFIG_DIR")  # the first is for tests
-    return (Path(home) if home else Path.home() / ".claude") / "settings.json"
+    return Path(home).expanduser() if home else Path.home() / ".claude"
+
+
+def _settings_file() -> Path:
+    return claude_home() / "settings.json"
 
 
 def _user_settings() -> dict:
@@ -130,14 +134,17 @@ def adopt_login_shell() -> None:
         return
     if not os.environ.get("TERM"):
         shell = os.environ.get("SHELL") or "/bin/zsh"
-        found = {}
+        output = b""
         try:
-            done = subprocess.run([shell, "-ilc", f"printf '%s' {_SHELL_MARK}; /usr/bin/env -0"], capture_output=True,
-                                  timeout=10, stdin=subprocess.DEVNULL, start_new_session=True)
-            _, mark, text = done.stdout.decode("utf-8", "replace").partition(_SHELL_MARK)
-            found = dict(line.split("=", 1) for line in text.split("\0") if "=" in line) if mark else {}
-        except (OSError, subprocess.TimeoutExpired) as error:
-            log.warning("could not read the environment of the login shell: %s", type(error).__name__)
+            output = subprocess.run([shell, "-ilc", f"printf '%s' {_SHELL_MARK}; /usr/bin/env -0"], capture_output=True,
+                                    timeout=8, stdin=subprocess.DEVNULL, start_new_session=True).stdout
+        except subprocess.TimeoutExpired as error:  # something that the profile started can keep the output open
+            output = error.stdout or b""
+            log.warning("the login shell did not finish")
+        except OSError as error:
+            log.warning("could not start the login shell: %s", type(error).__name__)
+        _, mark, text = output.decode("utf-8", "replace").partition(_SHELL_MARK)
+        found = dict(line.split("=", 1) for line in text.split("\0") if "=" in line) if mark else {}
         taken = [k for k in found if k not in os.environ and (
             _PROVIDER.fullmatch(k) or _CLAUDE_PROVIDER.fullmatch(k) or k == "CLAUDE_CONFIG_DIR")]
         os.environ.update({k: found[k] for k in taken})
@@ -191,6 +198,8 @@ SIGN_IN_KEY = ("Anthropic did not accept your API key. Check ANTHROPIC_API_KEY, 
 SIGN_IN_CLOUD = ("Your cloud provider did not accept the sign-in. Renew it the way you do for the claude command, then carry on "
                  "here.")
 UNREACHABLE = "Claude cannot reach your provider. Check the network or VPN, and the address in your Claude settings."
+REFUSED = ("Your provider did not accept the key, or the key may not use this model. Check the key in your Claude settings, and "
+           "the model under Settings, Claude. Then carry on here.")
 NO_MODEL = "Your provider does not accept this model. Choose another one under Settings, Claude."
 SPOKEN = {
     SIGN_IN: "Claude needs you to sign in again. The steps are on screen.",
@@ -198,6 +207,7 @@ SPOKEN = {
     SIGN_IN_GATEWAY: "Your Claude gateway did not accept the sign-in. The steps are on screen.",
     SIGN_IN_KEY: "Your API key was not accepted. The steps are on screen.",
     SIGN_IN_CLOUD: "Your cloud provider did not accept the sign-in. The steps are on screen.",
+    REFUSED: "Your provider did not accept the key or the model. The details are on screen.",
     UNREACHABLE: "I cannot reach your Claude provider. The details are on screen.",
     NO_MODEL: "Your provider does not accept this model. The details are on screen.",
 }
@@ -206,7 +216,7 @@ _LOGIN_SIGNS = ("oauth", "/login", "not logged in", "authentication_error", "inv
 _KEY_SIGNS = re.compile(r"api error: 401|\b401\b.{0,40}(unauthori|error|invalid)|unauthori[sz]ed|invalid.{0,20}(api.?key|bearer|token)"
                         r"|apikeyhelper|expiredtoken|security token|could not load credentials|unrecognizedclient", re.I)
 _MODEL_SIGNS = re.compile(r"issue with the selected model|invalid model|model.{0,120}(not found|does not exist|not exist|not available"
-                          r"|not supported|not allowed|no access)|model_not_found|no healthy deployments|not_found_error.{0,80}model",
+                          r"|not allowed|no access)|model_not_found|(not allowed to|can only) access models?|model_access_denied|not_found_error.{0,80}model",
                           re.I | re.S)
 _NETWORK_SIGNS = re.compile(r"unable to connect|connection (error|refused)|econnrefused|enotfound|etimedout|econnreset"
                             r"|certificate|getaddrinfo", re.I)

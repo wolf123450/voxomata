@@ -62,6 +62,8 @@ You need an Apple silicon Mac with macOS 14 or newer, `uv`, Node, Rust, the Xcod
    uv run python setup_models.py
    ```
 
+   If `uv sync` reports a certificate problem on a company network, use `uv sync --system-certs`.
+
 4. Build the app and open it:
 
    ```bash
@@ -129,7 +131,7 @@ background sessions read it as well:
 ```
 
 - `apiKeyHelper` and `modelOverrides` in that file work too. No other setting from it reaches the voice conversation.
-- On a Mac the app also reads these variables from your shell profile when you open it from Finder.
+- On a Mac the app also reads these variables from your shell profile when you open it from Finder. A `CLAUDE_CODE_OAUTH_TOKEN` counts only in the `env` block.
 - **Model names:** if the gateway does not know the names in the list, choose **Other** in **Settings > Claude > Model for the
   conversation** and type the gateway's name, or `sonnet` to use the name from the example above. **Model that delivers messages** is
   `haiku` at first, and **Settings > Agents** has the model for new sessions.

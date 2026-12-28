@@ -1249,6 +1249,7 @@ dependencies = [
     { name = "pillow", marker = "sys_platform == 'win32'" },
     { name = "sounddevice", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or sys_platform == 'win32'" },
     { name = "transformers", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin') or sys_platform == 'win32'" },
+    { name = "truststore", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
 ]
 
 [package.dev-dependencies]
@@ -1273,6 +1274,7 @@ requires-dist = [
     { name = "pillow", marker = "sys_platform == 'win32'", specifier = ">=12" },
     { name = "sounddevice", specifier = ">=0.5.6" },
     { name = "transformers", specifier = ">=4.50" },
+    { name = "truststore", marker = "sys_platform == 'darwin'", specifier = ">=0.10" },
 ]
 
 [package.metadata.requires-dev]

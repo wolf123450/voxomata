@@ -72,7 +72,8 @@ def session_name(task: str) -> str:
 def _run(args: list[str], cwd: str | None = None) -> tuple[int, str]:
     try:
         done = subprocess.run([*claude_argv(), *args], cwd=cwd, capture_output=True, timeout=COMMAND_TIMEOUT,
-                              env=clean_env(), stdin=subprocess.DEVNULL, creationflags=no_window())
+                              env=clean_env(), stdin=subprocess.DEVNULL, creationflags=no_window(),
+                              start_new_session=os.name != "nt")  # so a session goes on when the app ends its own group
     except subprocess.TimeoutExpired:
         raise BridgeError("Claude took too long to answer.") from None
     except OSError as error:

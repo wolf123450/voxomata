@@ -120,7 +120,10 @@ def test_other_gateway_problems_say_what_to_do(monkeypatch):
         monkeypatch.setenv(name, value)
     model = "There's an issue with the selected model (claude-sonnet-5-5). It may not exist or you may not have access to it."
     assert explain(model).startswith(NO_MODEL) and model in explain(model)
-    assert explain("API Error: 401 team not allowed to access model. This team can only access models=['x'], invalid model").startswith(NO_MODEL)
+    assert explain("API Error: 401 team not allowed to access model. This team can only access models=['x']").startswith(NO_MODEL)
+    assert explain("API Error: 403 key not allowed to access model. This key can only access models=['x']").startswith(NO_MODEL)
+    web = "API Error: 400 The model x: tool type web_search_20250305 is not supported"
+    assert explain(web) == web
     assert explain("API Error: Unable to connect to API (ECONNREFUSED)").startswith(UNREACHABLE)
     assert explain("usage limit reached") == "usage limit reached"
 
@@ -186,6 +189,18 @@ def test_path_and_provider_come_from_the_login_shell(mac, monkeypatch, caplog):
     assert env["PATH"].startswith("/opt/tools:/usr/bin") and "homebrew" in env["PATH"]
     assert env["ANTHROPIC_AUTH_TOKEN"] == TOKEN and env["CLAUDE_CODE_USE_BEDROCK"] == "1"
     assert "SECRET_OF_SOMETHING" not in env and TOKEN not in caplog.text
+
+
+def test_a_job_in_the_profile_that_never_ends_costs_nothing_but_time(mac, monkeypatch):
+    monkeypatch.delenv("TERM", raising=False)
+    monkeypatch.setenv("PATH", "/usr/bin")
+
+    def run(*args, **kwargs):
+        raise subprocess.TimeoutExpired("zsh", 8, output=f"{claude_cli._SHELL_MARK}PATH=/opt/tools\0".encode())
+
+    monkeypatch.setattr(claude_cli.subprocess, "run", run)
+    claude_cli.adopt_login_shell()
+    assert claude_cli.os.environ["PATH"].startswith("/opt/tools")
 
 
 def test_a_broken_shell_profile_does_not_stop_the_app(mac, monkeypatch):

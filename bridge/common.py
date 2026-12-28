@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from voice import platforms
-from voice.claude_cli import clean_env, find_claude  # noqa: F401
+from voice.claude_cli import claude_home, clean_env, find_claude  # noqa: F401
 from voice.config import CONFIG_FILE, ROOT, Config
 
 
@@ -25,10 +25,6 @@ class BridgeError(Exception):
 
 def data_dir() -> Path:
     return Path(os.environ.get("BRIDGE_DATA_DIR") or ROOT / "data")
-
-
-def claude_home() -> Path:
-    return Path(os.environ.get("BRIDGE_CLAUDE_HOME") or Path.home() / ".claude")
 
 
 def load_config() -> Config:
@@ -196,7 +192,7 @@ def is_temp_or_scratch(path: str) -> bool:
             rel = k[len(b) + 1:] if is_inside(k, b) and k != b else ""
             if rel.split(os.sep)[0].startswith("claude"):
                 return True
-    if platforms.is_mac() and is_inside(k, key(Path.home() / "Library")):
+    if platforms.is_mac() and any(is_inside(k, key(p)) for p in (Path.home() / "Library", "/tmp")):
         return True
     try:
         import tempfile

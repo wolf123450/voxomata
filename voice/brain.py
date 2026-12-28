@@ -13,7 +13,7 @@ from datetime import date
 from typing import Protocol
 
 from . import memory, platforms
-from .claude_cli import (SIGN_IN, SIGN_IN_BUSY, clean_env, explain, find_claude, provider,  # noqa: F401
+from .claude_cli import (REFUSED, SIGN_IN, SIGN_IN_BUSY, clean_env, explain, find_claude, provider,  # noqa: F401
                          provider_options, redact)
 from .config import ROOT, Config
 
@@ -327,7 +327,7 @@ class Brain:
         log.error("claude keeps trying: status %s, %s", status, redact(str(retry.get("error"))))
         self._failed, self._turn = True, 0  # whatever this process still says is ignored
         if turn and not cancelled:
-            self._listener.on_error(turn, explain("API Error: 401 unauthorized" if status == 401 else "Unable to connect to API"))
+            self._listener.on_error(turn, REFUSED if status == 401 else explain("Unable to connect to API"))
         self._idle.set()
 
     def close(self) -> None:

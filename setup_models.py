@@ -49,6 +49,9 @@ WHISPER = {"win32": whisper_for_cuda, "darwin": whisper_for_mac}  # by sys.platf
 def main() -> None:
     if sys.platform not in WHISPER:
         sys.exit("Only Windows and macOS are supported.")
+    if sys.platform == "darwin":
+        import truststore
+        truststore.inject_into_ssl()  # use the certificates of macOS, also those of a company network
     MODELS.mkdir(exist_ok=True)
     for name, (url, size) in FILES.items():
         fetch(name, url, size)

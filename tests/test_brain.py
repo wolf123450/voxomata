@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from voice.claude_cli import SIGN_IN_GATEWAY, UNREACHABLE
+from voice.claude_cli import REFUSED, UNREACHABLE
 from voice.brain import SIGN_IN, SIGN_IN_BUSY, Brain, claude_command, explain, system_prompt
 from voice.config import Config
 
@@ -88,7 +88,7 @@ def test_a_new_sign_in_is_picked_up_without_a_new_call(run):
     assert run.text[1] != run.text[3]  # a new process reads the new sign-in
 
 
-@pytest.mark.parametrize("problem, message", [("wrong key", SIGN_IN_GATEWAY), ("no network", UNREACHABLE)])
+@pytest.mark.parametrize("problem, message", [("wrong key", REFUSED), ("no network", UNREACHABLE)])
 def test_a_gateway_problem_is_reported_while_claude_still_tries(run, monkeypatch, problem, message):
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://llm.example.test")
     run.brain.ask(problem, 1)
