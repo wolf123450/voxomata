@@ -92,6 +92,10 @@ def cfg(box):
 
 
 def make_junction(link: Path, target: Path) -> bool:
+    """A link to a folder, which needs no special rights: a junction on Windows, a symlink elsewhere."""
+    if sys.platform != "win32":
+        os.symlink(target, link, target_is_directory=True)
+        return True
     done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
     return done.returncode == 0
 

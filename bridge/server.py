@@ -342,8 +342,9 @@ def without(fn, *names: str):
         return fn(*args, **kwargs)
     signature = inspect.signature(fn, eval_str=True)
     run.__signature__ = signature.replace(parameters=[p for p in signature.parameters.values() if p.name not in names])
+    run.__doc__ = inspect.cleandoc(run.__doc__)  # Python 3.13 takes the indentation off by itself, 3.12 does not
     for name in names:
-        run.__doc__ = re.sub(rf"\n +{name}: .*?(?=\n +\w+: |\Z)", "", run.__doc__, flags=re.S)
+        run.__doc__ = re.sub(rf"\n{name}: .*?(?=\n\w+: |\Z)", "", run.__doc__, flags=re.S)
     return run
 
 

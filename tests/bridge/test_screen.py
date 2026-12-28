@@ -4,6 +4,8 @@ import tomllib
 from pathlib import Path
 
 import pytest
+
+pytest.importorskip("PIL", reason="screenshots are for Windows only")
 from PIL import Image
 
 from bridge import records, screen

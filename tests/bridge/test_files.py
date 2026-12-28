@@ -141,6 +141,7 @@ def test_symlink_to_private_file_inside_project(proj, box):
     assert "innocent.txt" not in files.search(load_config(), proj, "content")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has 8.3 names")
 def test_8_3_short_name_cannot_bypass_private_or_hidden(box):
     import ctypes
     f = box.project("shortname", "ENVIRONMENT-NOTES.txt")
@@ -155,6 +156,7 @@ def test_8_3_short_name_cannot_bypass_private_or_hidden(box):
         read(p, short)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows has 8.3 names")
 def test_8_3_short_name_of_hidden_folder(box):
     import ctypes
     hidden = box.project("a-long-hidden-folder-name", "x.txt")
