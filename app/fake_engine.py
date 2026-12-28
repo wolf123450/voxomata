@@ -1,7 +1,7 @@
 """A stand-in for `voice.engine`, for developing the window without the real engine.
 
 Speaks docs/CONTRACT.md on stdin/stdout. Only debug builds of the app start it, and only when the
-environment variable CLAUDE_VOICE_FAKE=1 is set. Settings come from voice/config.py (in memory only:
+environment variable VOXOMATA_FAKE=1 is set. Settings come from voice/config.py (in memory only:
 nothing is saved). All names and texts are invented.
 """
 import json

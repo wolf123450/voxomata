@@ -71,10 +71,10 @@ fn looks_like_root(p: &Path) -> bool {
     p.join("voice").is_dir() && p.join("pyproject.toml").is_file()
 }
 
-/// CLAUDE_VOICE_ROOT, else a parent of the running exe (dev builds live in app/src-tauri/target),
+/// VOXOMATA_ROOT, else a parent of the running exe (dev builds live in app/src-tauri/target),
 /// else the path baked in at compile time.
 pub fn find_root() -> PathBuf {
-    if let Ok(v) = std::env::var("CLAUDE_VOICE_ROOT") {
+    if let Ok(v) = std::env::var("VOXOMATA_ROOT") {
         if !v.trim().is_empty() {
             return PathBuf::from(v);
         }
@@ -173,7 +173,7 @@ impl Engine {
             st.exit = None;
             st.stderr_tail.clear();
             st.shutting_down = false;
-            st.fake = cfg!(debug_assertions) && std::env::var("CLAUDE_VOICE_FAKE").map(|v| v == "1").unwrap_or(false);
+            st.fake = cfg!(debug_assertions) && std::env::var("VOXOMATA_FAKE").map(|v| v == "1").unwrap_or(false);
             (st.generation, st.fake)
         };
 

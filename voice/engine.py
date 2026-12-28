@@ -29,7 +29,7 @@ from .updates import Updates
 
 log = logging.getLogger("voice.engine")
 SILENT_SECONDS = 15  # of nothing but zeros from the microphone. macOS sends those when it does not allow the app to listen
-NO_MICROPHONE = ("The microphone gives no sound at all. Allow Claude Voice under System Settings, Privacy & Security, Microphone, "
+NO_MICROPHONE = ("The microphone gives no sound at all. Allow Voxomata under System Settings, Privacy & Security, Microphone, "
                  "then restart the app. If it is allowed, choose another microphone in the settings.")
 ALERT_SECONDS = 600  # an alert that could not be spoken for this long is only shown
 

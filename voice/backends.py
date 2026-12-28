@@ -1,7 +1,7 @@
 """The engines that turn speech into text and text into speech, one class for each kind of hardware.
 
 speech.py picks one by platform. A new one, such as a speech server on another computer, needs only the method of its
-protocol and a line in RECOGNIZERS or SPEAKERS. The environment variables CLAUDE_VOICE_RECOGNIZER and CLAUDE_VOICE_SPEAKER
+protocol and a line in RECOGNIZERS or SPEAKERS. The environment variables VOXOMATA_RECOGNIZER and VOXOMATA_SPEAKER
 choose another one, for trying things out.
 """
 import logging
@@ -147,11 +147,11 @@ SPEAKERS: dict[str, Callable[[], Speaker]] = {
 
 
 def recognizer_name() -> str:
-    return _choose("CLAUDE_VOICE_RECOGNIZER", RECOGNIZERS, "mlx" if platforms.is_mac() else "cuda")
+    return _choose("VOXOMATA_RECOGNIZER", RECOGNIZERS, "mlx" if platforms.is_mac() else "cuda")
 
 
 def speaker_name() -> str:
-    return _choose("CLAUDE_VOICE_SPEAKER", SPEAKERS, "cpu" if platforms.is_mac() else "cuda")
+    return _choose("VOXOMATA_SPEAKER", SPEAKERS, "cpu" if platforms.is_mac() else "cuda")
 
 
 def _choose(variable: str, known: dict, default: str) -> str:

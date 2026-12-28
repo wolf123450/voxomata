@@ -124,7 +124,7 @@ def provider_options() -> list[str]:
     return ["--settings", str(path)]
 
 
-_SHELL_MARK = "__CLAUDE_VOICE_ENV__"
+_SHELL_MARK = "__VOXOMATA_ENV__"
 
 
 def adopt_login_shell() -> None:

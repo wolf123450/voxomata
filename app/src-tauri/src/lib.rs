@@ -1,3 +1,5 @@
+#[cfg(any(windows, test))]
+mod carry_over;
 mod engine;
 
 use engine::{Engine, EngineStatus};
@@ -52,15 +54,33 @@ fn set_window_icon(window: tauri::WebviewWindow, dark: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Runs before the window and its web view exist, and only in the first instance of the app.
+#[cfg(windows)]
+fn carry_over_preferences() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("carry-over")
+        .setup(|app, _| {
+            // Without them the window starts with its defaults, so an error must not stop the app.
+            let copied = app.path().app_local_data_dir().map_err(|e| e.to_string());
+            if let Err(e) = copied.and_then(|dir| carry_over::carry_over(&dir).map_err(|e| e.to_string())) {
+                eprintln!("the old window preferences were not copied: {e}");
+            }
+            Ok(())
+        })
+        .build()
+}
+
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    #[cfg(windows)]
+    let builder = builder.plugin(carry_over_preferences());
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .setup(|app| {

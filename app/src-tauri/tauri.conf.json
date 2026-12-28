@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Claude Voice",
+  "productName": "Voxomata",
   "version": "../package.json",
-  "identifier": "com.local.claudevoice",
+  "identifier": "com.local.voxomata",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Claude Voice",
+        "title": "Voxomata",
         "width": 1200,
         "height": 800,
         "minWidth": 640,

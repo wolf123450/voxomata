@@ -1,5 +1,7 @@
 """No test here looks at the real screen or at other windows."""
 import io
+import tomllib
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -12,7 +14,7 @@ from voice.engine import describe_action
 EDITOR = Window(1, "main.py - Editor", "Code", (0, 0, 800, 600))
 VAULT = Window(2, "Vault", "Bitwarden", (100, 100, 300, 200))
 BROWSER = Window(3, "News", "firefox", (0, 0, 4000, 1000))
-OWN = Window(4, "Claude Voice", "claude-voice", (0, 0, 500, 500))
+OWN = Window(4, "Voxomata", "voxomata", (0, 0, 500, 500))
 SMALL = Window(5, "Old notes", "notepad", (-32000, -32000, -31840, -31972), True)
 
 
@@ -48,10 +50,22 @@ def test_the_window_in_use_is_taken_but_not_the_voice_app(desk):
     assert shown == "News (firefox)" and picture.size == (screen.MAX_EDGE, 392)
 
 
+def test_a_build_with_the_old_name_is_left_out_too(desk):
+    old = Window(6, "Claude Voice", "claude-voice", (0, 0, 500, 500))
+    desk["windows"].insert(0, old)
+    desk["front"] = old.handle
+    assert take()[0] == "main.py - Editor (Code)"
+
+
+def test_the_app_knows_its_own_program_name():
+    cargo = tomllib.loads((Path(__file__).parents[2] / "app/src-tauri/Cargo.toml").read_text(encoding="utf-8"))
+    assert cargo["package"]["name"] in screen.OWN_APPS
+
+
 def test_a_window_is_found_by_title_or_program(desk):
     assert take("Fire Fox")[0] == "News (firefox)"
     assert take("main.py")[0].startswith("main.py")
-    assert take("claude voice")[0] == "Claude Voice (claude-voice)"
+    assert take("voxomata")[0] == "Voxomata"  # the program name says nothing new
     with pytest.raises(BridgeError, match="minimized"):
         take("notes")
     with pytest.raises(BridgeError, match="do not see"):

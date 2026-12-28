@@ -34,9 +34,9 @@ def test_each_system_has_its_own_engines(monkeypatch):
     assert (backends.recognizer_name(), backends.speaker_name()) == ("cuda", "cuda")
     monkeypatch.setattr(backends.platforms, "SYSTEM", "darwin")
     assert (backends.recognizer_name(), backends.speaker_name()) == ("mlx", "cpu")
-    monkeypatch.setenv("CLAUDE_VOICE_SPEAKER", "CUDA")
+    monkeypatch.setenv("VOXOMATA_SPEAKER", "CUDA")
     assert backends.speaker_name() == "cuda"
-    monkeypatch.setenv("CLAUDE_VOICE_RECOGNIZER", "tape")
+    monkeypatch.setenv("VOXOMATA_RECOGNIZER", "tape")
     with pytest.raises(ValueError, match="cuda or mlx"):
         backends.recognizer_name()
 
@@ -57,8 +57,8 @@ def test_another_engine_can_be_plugged_in(monkeypatch, caplog):
 
     monkeypatch.setitem(backends.RECOGNIZERS, "server", Server)
     monkeypatch.setitem(backends.SPEAKERS, "server", lambda: Server(None))
-    monkeypatch.setenv("CLAUDE_VOICE_RECOGNIZER", "server")
-    monkeypatch.setenv("CLAUDE_VOICE_SPEAKER", "server")
+    monkeypatch.setenv("VOXOMATA_RECOGNIZER", "server")
+    monkeypatch.setenv("VOXOMATA_SPEAKER", "server")
     config = Config(vocabulary=["Kestrel"], language="fr")
     transcribe = speech.Transcriber(config)
     transcribe.extra_words = [f"project-{n}" for n in range(60)]

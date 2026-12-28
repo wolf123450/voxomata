@@ -4,7 +4,7 @@
     <button type="button" class="icon-btn btn-ghost" :aria-label="ui.sidebarOpen ? 'Hide calls list' : 'Show calls list'" :aria-pressed="ui.sidebarOpen" :title="`Calls (${keys('Ctrl+B')})`" @click="ui.toggleSidebar()">
       <AppIcon :path="mdiMenu" :size="18" />
     </button>
-    <span class="brand"><img :src="appIcon" width="22" height="22" alt="" /> Claude Voice</span>
+    <span class="brand"><img :src="appIcon" width="22" height="22" alt="" /> Voxomata</span>
     <span v-if="engine.fake" class="fakebadge" title="Running against the fake engine">fake engine</span>
     <span v-else-if="engine.kind === 'mock'" class="fakebadge" title="No Tauri here: the page runs a built-in mock engine">mock engine</span>
     <span class="grow"></span>

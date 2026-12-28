@@ -1,12 +1,12 @@
 [package]
-name = "claude-voice"
+name = "voxomata"
 version = "0.1.0"
-description = "Desktop window for the Claude Voice engine"
+description = "Desktop window for the Voxomata engine"
 authors = []
 edition = "2021"
 
 [lib]
-name = "claude_voice_lib"
+name = "voxomata_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

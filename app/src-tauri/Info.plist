@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Claude Voice listens to you during a call. Your voice is turned into text on this Mac.</string>
+  <string>Voxomata listens to you during a call. Your voice is turned into text on this Mac.</string>
 </dict>
 </plist>

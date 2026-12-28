@@ -1,1 +1,1 @@
-export const APP_NAME = 'Claude Voice'
+export const APP_NAME = 'Voxomata'

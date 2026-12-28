@@ -1,22 +1,34 @@
-# Claude Voice
+# Voxomata
 
 A hands-free voice conversation with Claude on Windows or a Mac, and a way to keep track of your projects and Claude
 Code agents by talking. Press Start once and talk. The app waits for you to finish a thought, answers aloud,
 and stops when you speak over it.
 
+Voxomata is an unofficial app that works with Claude Code. It is not made or endorsed by Anthropic.
+
 ## Run on Windows
 
 For a Mac, see [Run on a Mac](#run-on-a-mac).
 
-Double-click `Claude Voice.cmd`, or add the app to the Start menu once:
+Double-click `Voxomata.cmd`, or add the app to the Start menu once:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File add-shortcut.ps1
 ```
 
-Then open Start, type "Claude Voice", right-click it and choose **Pin to taskbar**. If the app is already open, a click on
+Then open Start, type "Voxomata", right-click it and choose **Pin to taskbar**. If the app is already open, a click on
 the icon brings its window to the front. A rebuild keeps the shortcut and the pin. If you move this folder, unpin the app,
 run the command again and pin it again.
+
+**If you used this app as "Claude Voice":**
+
+1. Close the old app, so that its preferences are complete and only one app uses the microphone.
+2. Build the app again with the last command of this section.
+3. Unpin the old icon from the taskbar. It still opens the old version.
+4. Run the shortcut command above. It adds Voxomata and removes the old Start menu shortcut of this folder.
+5. Open Voxomata from Start and pin it.
+
+Your settings, history and models stay as they are. The first start copies the window's own preferences, such as the theme.
 
 First-time setup needs `uv`, Node, Rust, an NVIDIA GPU, and the Claude Code CLI installed and signed in:
 
@@ -75,20 +87,20 @@ You need an Apple silicon Mac with macOS 14 or newer, `uv`, Node, Rust, the Xcod
    ```
 
    ```bash
-   open "app/src-tauri/target/release/bundle/macos/Claude Voice.app"
+   open "app/src-tauri/target/release/bundle/macos/Voxomata.app"
    ```
 
-5. Press Start call. macOS asks once whether Claude Voice may use the microphone. Choose Allow.
+5. Press Start call. macOS asks once whether Voxomata may use the microphone. Choose Allow.
 
 The app uses the Python environment and models in this folder, so do not move or delete the folder. You can copy the app to
 Applications. Build it again if you move the folder. In **Settings > Projects**, set the folder that holds your projects.
 
-**The microphone gives no sound:** open System Settings > Privacy & Security > Microphone and turn on Claude Voice, then restart
+**The microphone gives no sound:** open System Settings > Privacy & Security > Microphone and turn on Voxomata, then restart
 the app. A new build can count as a new app. If the switch is on but nothing is heard, remove the old permission and
 open the app again:
 
 ```bash
-tccutil reset Microphone com.local.claudevoice
+tccutil reset Microphone com.local.voxomata
 ```
 
 If you start the app from a terminal, macOS can ask for permission for the terminal instead.

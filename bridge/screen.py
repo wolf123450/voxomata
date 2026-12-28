@@ -32,7 +32,7 @@ if sys.platform == "win32":
 Rect = tuple[int, int, int, int]  # left, top, right, bottom in pixels
 MAX_EDGE = 1568  # Claude shrinks larger pictures, so sending more only takes longer
 SMALLEST = 40  # pixels: anything smaller is a helper window
-OWN_APP = "claude-voice"
+OWN_APPS = {"voxomata", "claude-voice"}  # the second is a build from before the app was renamed
 SYSTEM_TITLES = {"Program Manager", "NVIDIA GeForce Overlay", "Windows Input Experience"}
 PARTS = ("top", "bottom", "left", "right", "middle")
 SESSION_FOLDER = (".claude", "voice-screenshots")  # in the session's own folder, so it can read them without asking
@@ -163,7 +163,7 @@ def label(window: Window) -> str:
 
 def _front(config: Config, found: list[Window]) -> Window:
     """What the user is looking at: the window in use, but not the voice app's own."""
-    candidates = [w for w in found if w.listed and not w.minimized and w.app.casefold() != OWN_APP]
+    candidates = [w for w in found if w.listed and not w.minimized and w.app.casefold() not in OWN_APPS]
     if not candidates:
         raise BridgeError("No window is open.")
     now = _foreground()
