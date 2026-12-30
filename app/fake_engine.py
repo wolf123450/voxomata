@@ -226,6 +226,14 @@ def handle(m: dict) -> None:
     elif t == "delete_call":
         calls.pop(m.get("id"), None)
         send_calls()
+    elif t == "open_session":
+        emit({"type": "session", "id": m["id"], "more": False, "started_here": True, "can_send": True, "items": [
+            {"id": "s1", "role": "user", "text": "Please fix the failing test.", "time": iso(4)},
+            {"id": "s2", "role": "tool", "text": "", "time": iso(3), "state": "done", "name": "Bash", "about": "Run the tests",
+             "input": "npm test", "output": "13 passed"},
+            {"id": "s3", "role": "assistant", "text": "It passes **now**.", "time": iso(2)}]})
+    elif t == "send_to_session":
+        emit({"type": "session_sent", "id": m["id"], "error": None})
     elif t == "refresh_agents":
         send_agents()
 

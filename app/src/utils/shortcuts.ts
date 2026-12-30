@@ -1,11 +1,12 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { useEngineStore } from '@/stores/engine'
+import { useSessionStore } from '@/stores/session'
 import { useUIStore } from '@/stores/ui'
 import { useTranscript } from './transcript'
 
 export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: 'Ctrl+Shift+Space', label: 'Start or end the call' },
-  { keys: 'Esc', label: 'Stop speaking' },
+  { keys: 'Esc', label: 'Stop speaking, or close the open session' },
   { keys: 'Ctrl+,', label: 'Open or close settings' },
   { keys: 'Ctrl+Shift+Y', label: 'Copy the conversation as text' },
   { keys: 'Ctrl+Shift+M', label: 'Copy the conversation as Markdown' },
@@ -17,6 +18,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
 export function useShortcuts() {
   const engine = useEngineStore()
   const ui = useUIStore()
+  const session = useSessionStore()
   const tr = useTranscript()
 
   function onKey(e: KeyboardEvent) {
@@ -27,6 +29,7 @@ export function useShortcuts() {
       if (ui.menu) return // the context menu handles it
       if (ui.helpOpen) { ui.helpOpen = false; e.preventDefault(); return }
       if (engine.state === 'speaking') { engine.stopSpeaking(); e.preventDefault() }
+      else if (session.id && ui.view === 'main' && !(e.target as Element).closest?.('input, textarea')) { session.close(); e.preventDefault() }
       return
     }
     if (e.key === 'F1') { ui.helpOpen = !ui.helpOpen; e.preventDefault(); return }

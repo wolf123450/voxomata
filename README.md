@@ -70,7 +70,7 @@ Run the last command again after a change in `app/`. Changes in `voice/` and `br
 
 ## Run on a Mac
 
-**This version has not been run on a Mac yet.** It was written and tested on Windows. Use the checklist below.
+**It has been run on one Mac, with a gateway.** It was written and tested on Windows. Use the checklist below.
 
 You need an Apple silicon Mac with macOS 14 or newer, `uv`, Node, Rust, the Xcode command line tools
 (`xcode-select --install`), and the Claude Code CLI. Screenshots and "open it in the desktop app" are not available on a Mac.
@@ -211,6 +211,22 @@ If the app says you need to sign in again, do what it says. With a Claude accoun
 uses the sign-in of the `claude` command, which is separate from the Claude desktop app's.
 
 A project with its own git repository must be trusted itself, even if its parent folder is.
+
+## Reading along with a session
+
+Click a session in the **Agents** panel, or **Open session** on an update. It opens in place of the conversation, and a call
+goes on while you read. You see what you and Claude wrote there, and each step it takes. Click a step for the command or change
+and its result. New lines appear within about a second.
+
+- **Show steps** hides the steps, so only the conversation is left. Questions and plans always stay.
+- The search looks through what is loaded. **Load earlier** gets more.
+- The box at the bottom sends what you type to that session. It does not need a call. The session gets the same line in front as
+  when you speak.
+- A session that you started from this app gets your text as the answer to its question. For any other session, answer questions
+  and permission prompts where it runs. This view cannot approve them.
+- The copy button at the top copies or exports what was said in the open session.
+- Only sessions in the Agents panel can be opened. Projects that you hid are not there.
+- Private files are not left out here, because only you see this view. Claude does not get it in the call.
 
 ## Looking at your screen
 

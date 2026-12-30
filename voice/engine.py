@@ -24,6 +24,7 @@ from .alerts import Watcher, spoken_name, spoken_question
 from .claude_cli import adopt_login_shell
 from .config import ROOT, Config
 from .conversation import Conversation, Hooks
+from .sessions import SessionViewer
 from .turns import SAMPLE_RATE
 from .updates import Updates
 
@@ -90,6 +91,7 @@ class Engine(Hooks):
         self._memory = self._read_memory()
         self._to_say: list[dict] = []
         self._statuses: dict[str, str] = {}
+        self._viewer = SessionViewer(self.emit, self.config, self._after_send)
         self._told: dict[str, float] = {}  # session: when its last message was reported
 
     def emit(self, kind: str, **fields) -> None:
@@ -101,7 +103,8 @@ class Engine(Hooks):
     # --- start-up and background work ---
 
     def run(self) -> None:
-        for target in (self._load, self._watch_status, self._watch_agents, self._watch_sessions, self._speak_alerts):
+        for target in (self._load, self._watch_status, self._watch_agents, self._watch_sessions, self._speak_alerts,
+                       self._viewer.run):
             threading.Thread(target=target, daemon=True).start()
 
     def _load(self) -> None:
@@ -155,9 +158,9 @@ class Engine(Hooks):
 
     # --- news about sessions ---
 
-    def _event(self, kind: str, title: str, text: str = "") -> None:
+    def _event(self, kind: str, title: str, text: str = "", agent_id: str | None = None) -> None:
         """Something the app did or noticed. Listed under Updates, and part of the call if there is one."""
-        event = {"id": uuid.uuid4().hex, "kind": kind, "title": title, "text": text,
+        event = {"id": uuid.uuid4().hex, "kind": kind, "title": title, "text": text, "agent_id": agent_id,
                  "time": datetime.now().astimezone().isoformat(timespec="seconds")}
         self._updates.add(event)
         self.emit("event", event=event)
@@ -169,7 +172,7 @@ class Engine(Hooks):
             for r in records.every():
                 if r["id"] not in self._shown and r["state"] != "starting":
                     self._shown.add(r["id"])
-                    self._event(*describe_action(r))
+                    self._event(*describe_action(r), r.get("agent_id"))
 
     # --- memory ---
 
@@ -235,7 +238,7 @@ class Engine(Hooks):
         now = time.monotonic()  # before any message is reported, see _told below
         for r in actions.check_replies(self.config):
             self._told[r["agent_id"]] = time.monotonic()
-            self._event("reply", f"{r['target']} in {r['project']} replied", r["reply"])
+            self._event("reply", f"{r['target']} in {r['project']} replied", r["reply"], r["agent_id"])
             name = spoken_name({"name": r["target"], "project": r["project"]})
             self._announce(f"{name} replied.", f"{name} has answered the message the user sent it. Call read_reply to "
                            "read the answer, then tell the user what it says in one or two short sentences.", True)
@@ -265,7 +268,7 @@ class Engine(Hooks):
             "failed": ("failed", "stopped with a problem", "stopped with a problem."),
             "done": ("finished", "finished", "has finished."),
         }.get(status, ("reply", "replied", "replied."))
-        self._event(kind, f"{shown} {title}", text)
+        self._event(kind, f"{shown} {title}", text, ident)
         note = f"{name} {said} The user started it from this app. Call agent_details for {ident} to read its latest message, "
         note += ("then tell the user what it asks. Send their answer with send_to_session." if kind == "blocked"
                  else "then tell the user what it says in one or two short sentences.")
@@ -281,7 +284,7 @@ class Engine(Hooks):
         name, shown = spoken_name(agent), f"{agent['name']} in {agent['project']}"
         if kind == "blocked":
             lines = agents.waiting_lines(agent, info)
-            self._event(kind, f"{shown} needs you", "\n".join(lines))
+            self._event(kind, f"{shown} needs you", "\n".join(lines), agent["id"])
             answer = " If the user answers, send their words to it with send_to_session." if ours else ""
             self._announce(f"{name} needs you. {spoken_question(lines[0])}",
                            f"The app told the user that {name} is waiting for them; agent_details has the question.{answer}",
@@ -289,7 +292,7 @@ class Engine(Hooks):
             return
         latest = agents.agent_digest(self.config, agent).get("latest") or ""
         said = f"{name} {'has finished' if kind == 'finished' else 'stopped with a problem'}."
-        self._event(kind, f"{shown} {'finished' if kind == 'finished' else 'stopped with a problem'}", latest)
+        self._event(kind, f"{shown} {'finished' if kind == 'finished' else 'stopped with a problem'}", latest, agent["id"])
         self._announce(said, f"The app told the user: {said} agent_details has more, if they ask.")
 
     def _announce(self, text: str, note: str, carry_on: bool = False, agent_id: str | None = None) -> None:
@@ -506,6 +509,22 @@ class Engine(Hooks):
         self.send_calls()
 
     def do_refresh_agents(self) -> None:
+        self._refresh.set()
+
+    def do_open_session(self, id: str) -> None:
+        self._viewer.open(id)
+
+    def do_close_session(self) -> None:
+        self._viewer.close()
+
+    def do_older_items(self, id: str) -> None:
+        self._viewer.older(id)
+
+    def do_send_to_session(self, id: str, text: str) -> None:
+        self._viewer.send(id, text)
+
+    def _after_send(self) -> None:
+        self._show_actions()
         self._refresh.set()
 
     def send_calls(self) -> None:

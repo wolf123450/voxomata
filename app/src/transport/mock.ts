@@ -1,7 +1,7 @@
 // A stand-in engine that runs inside the page, for `npm run dev` in a plain browser.
 // It speaks the same protocol as the real engine (docs/CONTRACT.md) with invented sample data.
 // URL options: ?scene=call | agents | loading | crash   (default: idle, with history)
-import type { Agent, AppEvent, CallDetail, CallSummary, EngineMessage, ExitInfo, FeedbackList, Message, Note, SettingGroup } from '@/types'
+import type { Agent, AppEvent, SessionItem, CallDetail, CallSummary, EngineMessage, ExitInfo, FeedbackList, Message, Note, SettingGroup } from '@/types'
 import type { Transport, TransportHandlers } from './types'
 
 const now = () => Date.now()
@@ -84,10 +84,27 @@ function sampleAgents(): Agent[] {
 function sampleEvents(): AppEvent[] {
   return [
     { id: 'e1', kind: 'sent', title: 'Sent your words to Migrate to new router in garden-planner', text: 'Please keep the old route names working.', time: iso(24 * MIN) },
-    { id: 'e2', kind: 'reply', title: 'Migrate to new router in garden-planner replied', text: 'Done. The old names now redirect to the new routes.\n\nI added a test for each of the fourteen names. Two of them were already unused, so I marked those for removal and left them working for now.\n\nNothing is deployed yet.', time: iso(15 * MIN) },
+    { id: 'e2', kind: 'reply', agent_id: 'a2', title: 'Migrate to new router in garden-planner replied', text: 'Done. The old names now redirect to the new routes.\n\nI added a test for each of the fourteen names. Two of them were already unused, so I marked those for removal and left them working for now.\n\nNothing is deployed yet.', time: iso(15 * MIN) },
     { id: 'e3', kind: 'finished', title: 'Write release notes in notes-sync finished', text: 'The notes for 2.4 are ready for review.', time: iso(6 * MIN) },
-    { id: 'e4', kind: 'blocked', title: 'Fix flaky login test in orchard-api needs you', text: 'Question: Should the test use a fixed clock?\n  Option: Yes\n  Option: No', time: iso(2 * MIN) },
+    { id: 'e4', kind: 'blocked', agent_id: 'a1', title: 'Fix flaky login test in orchard-api needs you', text: 'Question: Should the test use a fixed clock?\n  Option: Yes\n  Option: No', time: iso(2 * MIN) },
   ]
+}
+
+function sampleSession(id: string): SessionItem[] {
+  const tool = (n: string, name: string, about: string, input: string, output: string, state: SessionItem['state'] = 'done', extra: Partial<SessionItem> = {}): SessionItem =>
+    ({ id: n, role: 'tool', text: '', time: iso(7 * MIN), name, about, input, output, state, ...extra })
+  const out: SessionItem[] = [
+    { id: 's1', role: 'user', text: 'Move the app to the new router. Please keep the old route names working.', time: iso(9 * MIN) },
+    { id: 's2', role: 'assistant', text: "I'll look at how the routes are set up first.", time: iso(8 * MIN) },
+    tool('s3', 'Grep', 'createRouter', 'pattern: createRouter\npath: src', 'src/router/index.ts\nsrc/tests/router.test.ts'),
+    tool('s4', 'Read', 'src/router/index.ts', 'file_path: src/router/index.ts', 'export const routes = [...]'),
+    tool('s5', 'Bash', 'Run the router tests', 'npm test -- router', '1 failed, 13 passed', 'failed'),
+    { id: 's6', role: 'assistant', text: 'One old name is **not covered**. This is the plan:\n\n1. Add a redirect for `garden.old`\n2. Test all fourteen names\n\n| Name | Now |\n| --- | --- |\n| `garden.old` | `/garden` |\n| `beds` | `/garden/beds` |\n\n```ts\n{ path: \'/old-garden\', redirect: \'/garden\' }\n```\n\nSee [the guide](https://router.vuejs.org/guide/).', time: iso(5 * MIN) },
+    tool('s7', 'Edit', 'src/router/index.ts', "src/router/index.ts\n\n- ]\n+   { path: '/old-garden', redirect: '/garden' },\n+ ]", 'Updated'),
+  ]
+  if (id === 'a1') out.push(tool('s8', 'AskUserQuestion', '', '', '', 'running', { questions: [{ question: 'Should the test use a fixed clock?', options: ['Yes: it never depends on the time of day', 'No'] }] }))
+  else if (id === 'a2') out.push(tool('s8', 'Bash', 'Run all tests', 'npm test', '', 'running'))
+  return out
 }
 
 function msg(call: string, n: number, role: Message['role'], text: string, minsAgo: number, extra: Partial<Message> = {}): Message {
@@ -402,6 +419,22 @@ export class MockTransport implements Transport {
       case 'delete_call':
         this.calls.summaries = this.calls.summaries.filter((c) => c.id !== m.id)
         this.emitCalls()
+        break
+      case 'open_session':
+        this.later(250, () => {
+          if (this.scene === 'badsession') this.emit({ type: 'session_problem', id: m.id, error: "I could not read that session's conversation." })
+          else this.emit({ type: 'session', id: m.id, items: m.id === 'a5' ? [] : sampleSession(String(m.id)), more: m.id === 'a2', started_here: m.id === 'a2' || m.id === 'a1', can_send: true })
+        })
+        break
+      case 'older_items':
+        this.later(400, () => this.emit({ type: 'session_items', id: m.id, older: true, more: false, items: Array.from({ length: 30 }, (_, n) => ({ id: `old${n}`, role: n % 5 ? 'assistant' : 'user', text: `Earlier message ${n + 1}`, time: iso((60 - n) * MIN) })) }))
+        break
+      case 'send_to_session':
+        this.later(900, () => {
+          const bad = /fail/i.test(String(m.text))
+          this.emit({ type: 'session_sent', id: m.id, error: bad ? 'That session is not open, so it cannot get messages.' : null })
+          if (!bad) this.emit({ type: 'session_items', id: m.id, older: false, more: m.id === 'a2', items: [{ id: `u${Date.now()}`, role: 'user', text: m.text, time: new Date().toISOString() }] })
+        })
         break
       case 'refresh_agents':
         this.emitAgents()

@@ -30,12 +30,20 @@ Every object has `type`. Ignore unknown types and fields.
 | `settings` | `groups`: see `Config.describe()` in `voice/config.py` |
 | `calls` | `items`: `{id, started_at, title, message_count}`, newest first |
 | `call` | `id`, `started_at`, `messages`. Answer to `get_call` |
+| `session` | `id`, `items`: Item list, oldest first, `more`: earlier ones exist, `started_here`: it takes text as an answer, `can_send`. Answer to `open_session`. Replaces what was shown. Can come again |
+| `session_items` | `id`, `items`, `older`: they belong in front, `more`. An Item with a known `id` replaces that one |
+| `session_problem` | `id`, `error`. That session cannot be read |
+| `session_sent` | `id`, `error`: text or null. Answer to `send_to_session`, after up to two minutes |
 | `error` | `message`, `fatal`: true if the engine cannot go on |
 
 **Message:** `{id, call_id, role, text, time, final, interrupted}`. `role`: `user`, `assistant`, `notice`, `error`.
 A `notice` made from an Event also has its `kind` and `title`.
 
-**Event:** `{id, kind, title, text, time}`. `kind`: `sent` (done because the user asked; `text` is exactly what was sent),
+**Item:** `{id, role, text, time}`. `role`: `user`, `assistant`, `note`, `error`, `tool`. A `tool` also has `state` (`running`,
+`done`, `failed`, `stopped`), `name`, `about`, `input`, `output`, and maybe `questions` (`{question, options}`) or `plan`.
+`text` and `plan` are Markdown from a session, so they are untrusted.
+
+**Event:** `{id, kind, title, text, time, agent_id}`. `agent_id` can be null or missing. `kind`: `sent` (done because the user asked; `text` is exactly what was sent),
 `reply`, `blocked`, `finished`, `failed`, `memory` (a note was saved, changed or forgotten in a call). `text` can be long and can come from other sessions. Stored in
 `data/updates.json`, newest 200.
 
@@ -73,6 +81,10 @@ Settings that do nothing on the current system are left out.
 | `drop_feedback` | `about` | Discards that list. Engine answers with `memory` |
 | `preview_voice` | | Speaks a sample with the current voice settings |
 | `get_call`, `delete_call` | `id` | |
+| `open_session` | `id` of an Agent | Engine answers with `session` or `session_problem`, then sends what is new. One session at a time |
+| `close_session` | | |
+| `older_items` | `id` | Engine answers with `session_items` |
+| `send_to_session` | `id`, `text` | Needs no call. Engine answers with `session_sent` |
 | `refresh_agents` | | The engine also refreshes by itself |
 
 ## bridge, as used by the engine
@@ -143,6 +155,12 @@ settings page). The engine compares the file with what it last saw, and turns ch
 file is reported and never overwritten. Notes go into the system prompt. Windows limits a command line to about 32,000
 characters, so all notes together may have 10,000. Of unsent feedback only the names are in the prompt; `list_memory` has the
 comments.
+
+## The open session
+
+`voice/sessions.py` has one thread that opens a session and looks for new lines every second. `bridge/session_view.py` reads the
+transcript backwards in blocks, because a transcript can have hundreds of megabytes, mostly log records. It remembers the
+tools it has seen, so that a result that comes later changes the right Item. Nothing of this goes to Claude.
 
 ## What sessions say
 

@@ -14,6 +14,7 @@ export interface Message {
   /** Only for notices about something the app did or noticed. */
   kind?: EventKind
   title?: string
+  agent_id?: string | null
 }
 
 export type EventKind = 'sent' | 'reply' | 'blocked' | 'finished' | 'failed' | 'memory'
@@ -23,6 +24,8 @@ export interface AppEvent {
   title: string
   text: string
   time: string
+  /** The session it is about, if any. */
+  agent_id?: string | null
 }
 
 export interface Note {
@@ -52,6 +55,22 @@ export interface Agent {
   kind: 'interactive' | 'background'
   status: AgentStatus
   started_at: string
+}
+
+/** Something a session said or did. The same id again replaces the earlier one. */
+export interface SessionItem {
+  id: string
+  role: 'user' | 'assistant' | 'tool' | 'note' | 'error'
+  text: string
+  time: string
+  /** The rest is for tools. */
+  state?: 'running' | 'done' | 'failed' | 'stopped'
+  name?: string
+  about?: string
+  input?: string
+  output?: string
+  questions?: { question: string; options: string[] }[]
+  plan?: string
 }
 
 export interface CallSummary {

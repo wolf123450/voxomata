@@ -7,6 +7,7 @@ import { useConversationStore } from './conversation'
 import { useAgentsStore } from './agents'
 import { useUpdatesStore } from './updates'
 import { useCallsStore } from './calls'
+import { useSessionStore } from './session'
 import { useMemoryStore } from './memory'
 import { useSettingsStore } from './settings'
 import { useUIStore } from './ui'
@@ -61,6 +62,7 @@ export const useEngineStore = defineStore('engine', () => {
     try {
       await transport.restart()
       sendToEngine({ type: 'hello' })
+      useSessionStore().reconnect()
     } catch (e) {
       crash.value = { code: null, stderr: [String(e)] }
     }
@@ -110,6 +112,18 @@ export const useEngineStore = defineStore('engine', () => {
         break
       case 'call':
         useCallsStore().onCall({ id: String(msg.id), started_at: String(msg.started_at ?? ''), messages: (msg.messages as Message[]) ?? [] } as CallDetail)
+        break
+      case 'session':
+        useSessionStore().onSession(msg)
+        break
+      case 'session_items':
+        useSessionStore().onItems(msg)
+        break
+      case 'session_problem':
+        useSessionStore().onProblem(msg)
+        break
+      case 'session_sent':
+        useSessionStore().onSent(msg)
         break
       case 'error': {
         const text = String(msg.message ?? 'Unknown error')

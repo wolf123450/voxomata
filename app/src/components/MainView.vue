@@ -27,6 +27,8 @@
         </button>
       </div>
 
+      <SessionView v-if="session.id" />
+      <template v-else>
       <div v-if="calls.isViewingOld" class="oldbanner" role="status">
         <AppIcon :path="mdiHistory" :size="16" />
         <span class="old-text">
@@ -66,6 +68,7 @@
       </template>
 
       <Composer v-if="!calls.isViewingOld" />
+      </template>
     </template>
   </section>
 </template>
@@ -77,16 +80,19 @@ import { mdiMicrophone, mdiPhoneHangup, mdiStop, mdiHistory, mdiMessageOutline, 
 import type { EngineState } from '@/types'
 import { useEngineStore } from '@/stores/engine'
 import { useCallsStore } from '@/stores/calls'
+import { useSessionStore } from '@/stores/session'
 import { useConversationStore, type Entry } from '@/stores/conversation'
 import { useTranscript } from '@/utils/transcript'
 import { formatDateTime } from '@/utils/format'
 import StateOrb from './StateOrb.vue'
 import TranscriptView from './TranscriptView.vue'
 import Composer from './Composer.vue'
+import SessionView from './SessionView.vue'
 import EngineProblem from './EngineProblem.vue'
 
 const engine = useEngineStore()
 const calls = useCallsStore()
+const session = useSessionStore()
 const conv = useConversationStore()
 const tr = useTranscript()
 

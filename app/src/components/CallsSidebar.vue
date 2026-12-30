@@ -7,8 +7,8 @@
     <button
       type="button"
       class="live"
-      :class="{ active: !calls.isViewingOld && ui.view === 'main' }"
-      :aria-current="!calls.isViewingOld ? 'page' : undefined"
+      :class="{ active: !calls.isViewingOld && !session.id && ui.view === 'main' }"
+      :aria-current="!calls.isViewingOld && !session.id ? 'page' : undefined"
       @click="goLive"
     >
       <span class="dot" :class="`dot--${engine.state}`" aria-hidden="true"></span>
@@ -26,7 +26,7 @@
 
     <div class="sec-label list-label">Past calls</div>
     <ul v-if="calls.filtered.length" class="list">
-      <li v-for="c in calls.filtered" :key="c.id" class="item" :class="{ active: calls.viewingId === c.id }" :data-call-id="c.id">
+      <li v-for="c in calls.filtered" :key="c.id" class="item" :class="{ active: calls.viewingId === c.id && !session.id }" :data-call-id="c.id">
         <template v-if="confirming === c.id">
           <div class="confirm" role="alertdialog" :aria-label="`Delete ${c.title || 'this call'}?`">
             <span>Delete this call for good?</span>
@@ -60,12 +60,14 @@ import type { EngineState } from '@/types'
 import { useCallsStore } from '@/stores/calls'
 import { useEngineStore } from '@/stores/engine'
 import { useUIStore } from '@/stores/ui'
+import { useSessionStore } from '@/stores/session'
 import { formatShort, messagesToText } from '@/utils/format'
 import { copyText } from '@/utils/clipboard'
 
 const calls = useCallsStore()
 const engine = useEngineStore()
 const ui = useUIStore()
+const session = useSessionStore()
 const confirming = ref<string | null>(null)
 const cancelBtn = ref<HTMLButtonElement[] | HTMLButtonElement | null>(null)
 
@@ -74,6 +76,7 @@ const STATE: Record<EngineState, string> = {
 }
 
 function goLive() {
+  session.close()
   calls.backToLive()
   ui.showSettings(false)
 }

@@ -154,6 +154,16 @@ def public(agent: dict) -> dict:
     return {k: v for k, v in agent.items() if not k.startswith("_")}
 
 
+def by_id(config: Config, ident: str) -> dict:
+    """Exactly that agent, with private `_` fields. Raises BridgeError."""
+    for attempt in range(2):
+        if agent := next((a for a in _live(config) if a["id"] == ident), None):
+            return agent
+        if not attempt:
+            raw_agents(fresh=True)  # it may have started just now
+    raise BridgeError("That session is not running any more.")
+
+
 def find_agent(config: Config, name: str) -> dict:
     if not isinstance(name, str) or not name.strip():
         raise BridgeError("Which agent?")

@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import type { CallDetail, CallSummary } from '@/types'
 import { sendToEngine } from '@/utils/link'
 import { useConversationStore } from './conversation'
+import { useSessionStore } from './session'
 
 /** Past calls. Opening one never touches the live transcript. */
 export const useCallsStore = defineStore('calls', () => {
@@ -26,6 +27,7 @@ export const useCallsStore = defineStore('calls', () => {
   }
 
   function open(id: string) {
+    useSessionStore().close()
     if (id === useConversationStore().liveCallId) {
       backToLive()
       return

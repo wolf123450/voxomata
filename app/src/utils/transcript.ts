@@ -2,20 +2,23 @@ import { computed } from 'vue'
 import type { Message } from '@/types'
 import { useCallsStore } from '@/stores/calls'
 import { useConversationStore } from '@/stores/conversation'
+import { useSessionStore } from '@/stores/session'
 import { useUIStore } from '@/stores/ui'
 import { copyText } from './clipboard'
 import { fileSafe, formatDateTime, messagesToMarkdown, messagesToText, messageToText } from './format'
 import { saveTextFile } from './files'
 
-/** What the user is looking at (live call or an old one) and the ways to copy or export it. */
+/** What the user is looking at (a session, the live call or an old one) and the ways to copy or export it. */
 export function useTranscript() {
   const calls = useCallsStore()
   const conv = useConversationStore()
+  const session = useSessionStore()
   const ui = useUIStore()
 
-  const messages = computed<Message[]>(() => (calls.isViewingOld ? calls.viewing?.messages ?? [] : conv.messages))
+  const messages = computed<Message[]>(() => (session.id ? session.messages : calls.isViewingOld ? calls.viewing?.messages ?? [] : conv.messages))
 
   const meta = computed(() => {
+    if (session.id) return { title: session.shownAgent?.name || 'Session', startedAt: session.shownAgent?.started_at }
     if (calls.isViewingOld) {
       const s = calls.viewingSummary
       return { title: s?.title || 'Past call', startedAt: calls.viewing?.started_at ?? s?.started_at }
