@@ -26,6 +26,8 @@
     </button>
   </header>
 
+  <UpdateBanner />
+
   <div class="body">
     <transition name="slide-l"><CallsSidebar v-if="ui.sidebarOpen" /></transition>
     <div v-if="narrowScrim" class="scrim" @click="closeOverlays"></div>
@@ -55,10 +57,13 @@ import SettingsView from '@/components/SettingsView.vue'
 import HelpDialog from '@/components/HelpDialog.vue'
 import Notification from '@/components/Notification.vue'
 import ContextMenu from '@/components/ContextMenu.vue'
+import UpdateBanner from '@/components/UpdateBanner.vue'
 import { useUIStore, type ThemePref } from '@/stores/ui'
 import { useEngineStore } from '@/stores/engine'
 import { useAgentsStore } from '@/stores/agents'
+import { useAppUpdateStore } from '@/stores/appUpdate'
 import { createTransport, isTauri } from '@/transport'
+import { createUpdater } from '@/transport/updater'
 import { syncWindowIcon } from '@/utils/windowIcon'
 import { useShortcuts } from '@/utils/shortcuts'
 import { keys } from '@/utils/platform'
@@ -68,6 +73,7 @@ import { createContextMenuResolver } from '@/utils/contextMenu'
 const ui = useUIStore()
 const engine = useEngineStore()
 const agents = useAgentsStore()
+const appUpdate = useAppUpdateStore()
 const tr = useTranscript()
 const resolveMenu = createContextMenuResolver()
 useShortcuts()
@@ -110,6 +116,9 @@ onMounted(async () => {
       e.preventDefault() // no browser menu in the packaged app
     }
   })
+
+  // Apart from the engine, so that an update can still repair an engine that does not start.
+  appUpdate.init(createUpdater()).catch((e) => console.warn('[update]', e))
 
   try {
     await engine.init(createTransport())

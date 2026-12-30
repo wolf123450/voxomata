@@ -1,9 +1,11 @@
 #[cfg(any(windows, test))]
 mod carry_over;
 mod engine;
+mod update;
 
 use engine::{Engine, EngineStatus};
-use tauri::{Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use update::Updater;
 
 /// The webview calls this once its listeners are in place. Output buffered until now is delivered.
 #[tauri::command]
@@ -24,6 +26,56 @@ async fn engine_restart(engine: State<'_, Engine>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || engine.restart())
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn update_status(updater: State<'_, Updater>) -> update::Status {
+    updater.status()
+}
+
+/// Each of these also tells the webview about every change with the event `update-status`.
+async fn in_background(updater: State<'_, Updater>, work: fn(&Updater)) -> Result<update::Status, String> {
+    let updater = updater.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        work(&updater);
+        updater.status()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn update_check(updater: State<'_, Updater>) -> Result<update::Status, String> {
+    in_background(updater, Updater::check).await
+}
+
+#[tauri::command]
+async fn update_prepare(updater: State<'_, Updater>) -> Result<update::Status, String> {
+    in_background(updater, Updater::prepare).await
+}
+
+#[tauri::command]
+fn update_cancel(updater: State<'_, Updater>) {
+    updater.cancel();
+}
+
+/// Install the version that is ready and restart. If that fails, the old version goes on.
+#[tauri::command]
+async fn update_install(app: AppHandle, updater: State<'_, Updater>, engine: State<'_, Engine>) -> Result<(), String> {
+    let (updater, engine) = (updater.inner().clone(), engine.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.stop(); // it uses the files that are replaced
+        match updater.install() {
+            Ok(true) => app.request_restart(),
+            other => {
+                engine.start();
+                return other.map(|_| ());
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Show the light or the dark icon for the window, to match the app's theme.
@@ -70,6 +122,9 @@ fn carry_over_preferences() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 pub fn run() {
+    if let Ok(exe) = std::env::current_exe() {
+        update::recover(&exe);
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -87,9 +142,19 @@ pub fn run() {
             let engine = Engine::new(app.handle().clone());
             engine.start();
             app.manage(engine);
+
+            let handle = app.handle().clone();
+            let exe = std::env::current_exe().unwrap_or_default();
+            let version = app.package_info().version.to_string();
+            let updater = Updater::new(engine::find_root(), &exe, version, move |status| {
+                let _ = handle.emit("update-status", status);
+            });
+            app.manage(updater.clone());
+            std::thread::spawn(move || updater.clean_up());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_ready, engine_send, engine_restart, set_window_icon])
+        .invoke_handler(tauri::generate_handler![engine_ready, engine_send, engine_restart, set_window_icon,
+            update_status, update_check, update_prepare, update_cancel, update_install])
         .build(tauri::generate_context!())
         .expect("error while building the application");
 
@@ -100,6 +165,10 @@ pub fn run() {
             }
             if let Some(engine) = handle.try_state::<Engine>() {
                 engine.stop();
+            }
+            if let Some(updater) = handle.try_state::<Updater>() {
+                updater.cancel();
+                let _ = updater.install(); // a version that is ready. If it fails, it is offered again at the next start
             }
         }
     });

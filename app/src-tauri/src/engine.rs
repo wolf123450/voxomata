@@ -91,7 +91,7 @@ pub fn find_root() -> PathBuf {
 }
 
 /// Where uv puts the interpreter of the repository's environment.
-fn venv_python(root: &Path) -> PathBuf {
+pub fn venv_python(root: &Path) -> PathBuf {
     let venv = root.join(".venv");
     if cfg!(windows) {
         venv.join("Scripts").join("python.exe")

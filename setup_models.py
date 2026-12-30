@@ -1,9 +1,11 @@
 """Download the speech models into ./models (about 2 GB). Safe to run again: finished files are kept."""
+import os
 import sys
 import urllib.request
 from pathlib import Path
 
-MODELS = Path(__file__).with_name("models")
+# An update runs the new version of this file from another folder, for the models that are here already.
+MODELS = Path(os.environ.get("VOXOMATA_MODELS") or Path(__file__).with_name("models"))
 KOKORO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/"
 FILES = {  # name -> (url, exact size in bytes)
     "silero_vad.onnx": (

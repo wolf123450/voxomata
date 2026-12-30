@@ -1,6 +1,6 @@
 // A stand-in engine that runs inside the page, for `npm run dev` in a plain browser.
 // It speaks the same protocol as the real engine (docs/CONTRACT.md) with invented sample data.
-// URL options: ?scene=call | agents | loading | crash   (default: idle, with history)
+// URL options: ?scene=call | agents | loading | crash   (default: idle, with history). For updates see updater.ts.
 import type { Agent, AppEvent, SessionItem, CallDetail, CallSummary, EngineMessage, ExitInfo, FeedbackList, Message, Note, SettingGroup } from '@/types'
 import type { Transport, TransportHandlers } from './types'
 

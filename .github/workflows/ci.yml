@@ -135,6 +135,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the notes list the commits since the last release
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -143,7 +146,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          git log --no-merges --format='- %s' ${last:+"$last.."}HEAD > notes.md
           early=()
           [[ $VERSION == 0.* ]] && early=(--prerelease)
           gh release create "v$VERSION" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Voxomata $VERSION" --generate-notes "${early[@]}"
+            --title "Voxomata $VERSION" --notes-file notes.md "${early[@]}"

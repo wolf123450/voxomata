@@ -121,3 +121,17 @@ export interface ExitInfo {
   stderr: string[]
   log_path?: string
 }
+
+/** What src-tauri/src/update.rs says about updates of this app. */
+export interface UpdateStatus {
+  version: string
+  /** False when this copy was built from source. */
+  can_install: boolean
+  phase: 'idle' | 'checking' | 'available' | 'downloading' | 'preparing' | 'ready' | 'installing'
+  release: { version: string; notes: string; page: string; date: string } | null
+  /** Of the download, from 0 to 1. */
+  progress: number
+  step: string
+  error: string | null
+  checked: number | null
+}

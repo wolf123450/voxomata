@@ -216,12 +216,6 @@ select, textarea, .custom-value { width: 100%; }
 .custom-value { font-family: var(--mono); font-size: 12.5px; }
 textarea { min-height: 84px; }
 
-.switch { position: relative; width: 44px; height: 24px; padding: 0; border-radius: 12px; background: var(--bg-tertiary); border: 1px solid var(--border-strong); transition: background var(--transition-fast); }
-.switch.on { background: var(--accent-color); border-color: var(--accent-color); }
-.knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); transition: transform var(--transition-fast); }
-.switch.on .knob { transform: translateX(20px); }
-.switch:hover:not(:disabled) { background: var(--bg-card-hover); }
-.switch.on:hover:not(:disabled) { background: var(--accent-hover); }
 
 .number { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .num-entry { display: inline-flex; align-items: center; gap: 6px; }

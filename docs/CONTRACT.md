@@ -162,6 +162,19 @@ comments.
 transcript backwards in blocks, because a transcript can have hundreds of megabytes, mostly log records. It remembers the
 tools it has seen, so that a result that comes later changes the right Item. Nothing of this goes to Claude.
 
+## Updates
+
+`app/src-tauri/src/update.rs` updates an unpacked release. The engine has no part in it, so an update can repair an engine that
+does not start. The page calls `update_status`, `update_check`, `update_prepare`, `update_cancel` and `update_install`, and gets
+every change as the event `update-status`. `stores/appUpdate.ts` decides when to check.
+
+- A release counts if its tag is a higher `vX.Y.Z` and it has `Voxomata-X.Y.Z-windows-x64.zip` or `-mac-arm64.zip` with a SHA-256
+  digest. Pre-releases count, drafts do not. `scripts/package.py` makes these names.
+- The new version gets its own `.venv` in `.update/new`, so the running one is not touched. `setup_models.py` runs from there with
+  `VOXOMATA_MODELS` set to the models in use. A model that changes needs a new file name, because the old version still uses the old one.
+- To install, the engine stops, and everything in `.update/new` changes places with the same names in the folder. Other files stay.
+  A file that a new version no longer has stays as well, if it was at the top level.
+
 ## What sessions say
 
 What a started session says comes from its transcript: the text that ends each turn. Its status then decides whether

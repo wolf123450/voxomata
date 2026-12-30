@@ -31,9 +31,11 @@
         </div>
       </section>
 
+      <UpdateSettings v-if="showUpdates" />
+
       <div v-if="!settings.received" class="empty"><span class="spinner" aria-hidden="true"></span> Loading settings from the engine…</div>
       <template v-else>
-        <p v-if="!settings.visibleGroups.length && !showAppearance" class="empty">No setting matches "{{ settings.query }}".</p>
+        <p v-if="!settings.visibleGroups.length && !showAppearance && !showUpdates" class="empty">No setting matches "{{ settings.query }}".</p>
         <section v-for="g in settings.visibleGroups" :key="g.id" class="group" :aria-labelledby="`g-${g.id}`">
           <div class="group-head">
             <h2 :id="`g-${g.id}`">{{ g.label }}</h2>
@@ -57,6 +59,7 @@ import { useEngineStore } from '@/stores/engine'
 import { useUIStore, type ThemePref } from '@/stores/ui'
 import SettingField from './settings/SettingField.vue'
 import MemoryEditor from './settings/MemoryEditor.vue'
+import UpdateSettings from './settings/UpdateSettings.vue'
 
 const settings = useSettingsStore()
 const engine = useEngineStore()
@@ -67,10 +70,9 @@ const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: 'light', label: 'Light', icon: mdiWhiteBalanceSunny },
   { value: 'system', label: 'Follow system', icon: mdiThemeLightDark },
 ]
-const showAppearance = computed(() => {
-  const q = settings.query.trim().toLowerCase()
-  return !q || 'appearance theme dark light system'.includes(q)
-})
+const matches = (words: string) => words.includes(settings.query.trim().toLowerCase())
+const showAppearance = computed(() => matches('appearance theme dark light system'))
+const showUpdates = computed(() => matches('updates update automatically new version release install'))
 </script>
 
 <style scoped>

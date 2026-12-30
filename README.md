@@ -20,9 +20,21 @@ Nothing has to be built, but `uv` and the Claude Code CLI are needed. To build t
 The app is not signed by a registered developer. Windows can show a warning: choose **More info > Run anyway**. On a Mac, `setup.sh`
 takes the download mark off `Voxomata.app`, because macOS blocks such an app otherwise. A company computer can still refuse it.
 
-**To update:** close the app, unpack the new version over the old folder and run the setup again. On a Mac, copy the new files into
-the old folder in Terminal with `ditto NEW-FOLDER OLD-FOLDER`, because Finder would replace the whole folder. Your settings, notes, calls and models are in the folder
-(`voice_config.json`, `data`, `models`) and stay.
+### Updates
+
+The app looks for a new release on GitHub ten seconds after it starts and then every six hours. It downloads the new version and
+gets its packages and models in the background. A bar at the top says when it is ready. It is installed when you press
+**Restart now** or close the app, never during a call. **Settings > Updates** shows what is new, checks at once, and can turn the
+automatic part off. Then the app only tells you.
+
+- Your settings, notes, calls and models are in the folder (`voice_config.json`, `data`, `models`) and stay.
+- The app checks the download against the checksum that GitHub lists. There is no separate signature, so an update is as safe as the
+  GitHub account that publishes it.
+- If a file cannot be replaced, the old version is put back. `logs/update.log` has the details.
+- On a Mac, the new version can ask for the microphone again.
+- A copy that you built from source only tells you about a new version. Pull the code and build it again.
+- Version 0.1.0 cannot update itself. **To update by hand:** close the app, unpack the new version over the old folder and run the
+  setup again. On a Mac, copy the new files with `ditto NEW-FOLDER OLD-FOLDER` in Terminal, because Finder would replace the whole folder.
 
 ## Run on Windows
 
@@ -360,6 +372,7 @@ uv run python scripts/version.py 0.2.0
 ```
 
 If the tests pass, GitHub builds both apps and publishes them as a release with the tag `v0.2.0`. A push with a version that
-already has a tag only runs the tests. Versions below 1.0 are marked as pre-releases. `.github/workflows/ci.yml` has the steps.
+already has a tag only runs the tests. Versions below 1.0 are marked as pre-releases. The notes are the titles of the commits since
+the last release. Installed apps show them and update themselves to the release, so test it before you push. `.github/workflows/ci.yml` has the steps.
 
 `server.py` is the earlier `ping` test for the Claude desktop app's voice mode, which cannot see local tools.
