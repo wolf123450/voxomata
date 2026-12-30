@@ -1,6 +1,6 @@
 [package]
 name = "voxomata"
-version = "0.1.0"
+version = "0.2.0"
 description = "Desktop window for the Voxomata engine"
 authors = []
 edition = "2021"
